@@ -16,6 +16,7 @@ import ai_models
 
 # 藍圖
 from blueprints.auth import auth_bp
+from blueprints.kitchen_access import install_kitchen_access
 from blueprints.punch import punch_bp
 from blueprints.employees import emp_bp
 from blueprints.records import rec_bp
@@ -221,6 +222,8 @@ def create_app(config_overrides=None) -> Flask:
     # 菜色配方清單會逐列計算 AP 生料；先把 BOM 與食材一次批次載入，
     # 避免正式站對遠端 PostgreSQL 產生每道菜一次的 N+1 查詢。
     install_recipe_performance_views(app)
+
+    install_kitchen_access(app)
 
     @app.before_request
     def protect_admin_pages():

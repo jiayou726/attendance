@@ -27,7 +27,7 @@
       <a href="{{ url_for('order_tool.production_sheet',date=production_nav_date.isoformat()) }}">菜色用量表</a>
       <a href="{{ url_for('order_tool.daily_kitchen_sheet',date=production_nav_date.isoformat()) }}">每日廚房表格</a>
       <a href="{{ url_for('order_tool.ai_menu') }}">AI 菜單</a>
-      {% if session.get('kitchen_practice') %}<a href="{{ url_for('order_tool.ai_menu_practice_logout') }}">離開練習</a>{% endif %}
+      {% if session.get('kitchen_practice') %}<a href="{{ url_for('order_tool.ai_menu_practice_logout') }}">離開練習</a>{% elif kitchen_access_enabled() %}<form method="post" action="{{ url_for('kitchen_access_logout') }}" style="display:inline"><input type="hidden" name="csrf" value="{{ kitchen_access_csrf() }}"><button type="submit">登出團膳</button></form>{% endif %}
     </nav>
     {% endif %}
   </div>

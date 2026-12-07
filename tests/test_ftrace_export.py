@@ -82,7 +82,7 @@ def test_system_prefills_all_three_receipt_codes_without_browser_import_or_datab
         assert not db.session.new and not db.session.dirty and not db.session.deleted
     response = app.test_client().get("/admin/order-tool/ftrace?date=2026-11-05")
     assert response.status_code == 200
-    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Cache-Control"] == "private, no-store"
     assert b'ftrace-references' in response.data and b'TEST-S' in response.data
 
 
@@ -310,7 +310,7 @@ def test_routes_render_and_export_without_updating_source_records(app):
         response = client.post("/admin/order-tool/ftrace/export", data={
             "date":str(DAY), "kind":kind, "payload":json.dumps(payload())})
         assert response.status_code == 200
-        assert response.headers["Cache-Control"] == "no-store"
+        assert response.headers["Cache-Control"] == "private, no-store"
         assert xlrd.open_workbook(file_contents=response.data).sheet_names() == list(SCHEMAS[kind])
     # There is no manual confirmation checkbox. The server must still reject
     # incomplete selected rows and must not silently export invalid data.

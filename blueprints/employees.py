@@ -18,7 +18,14 @@ def list_employees():
     if status != 'all':
         query = query.filter(Employee.active == (status == 'active'))
     employees = query.order_by(Employee.id).all()
-    filters = ' | '.join(f'<strong>{label}</strong>' if status == key else f'<a href="{url_for(\'emp.list_employees\', status=key)}">{label}</a>' for key, label in [('active', '在職員工'), ('inactive', '離職員工'), ('all', '全部員工')])
+    links = []
+    for key, label in [('active', '在職員工'), ('inactive', '離職員工'), ('all', '全部員工')]:
+        href = url_for('emp.list_employees', status=key)
+        if status == key:
+            links.append(f'<strong>{label}</strong>')
+        else:
+            links.append(f'<a href="{href}">{label}</a>')
+    filters = ' | '.join(links)
     rows = ""
     for e in employees:
         rows += (

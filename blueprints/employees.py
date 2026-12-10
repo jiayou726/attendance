@@ -11,7 +11,14 @@ emp_bp = Blueprint("emp", __name__, url_prefix="/admin")
 
 @emp_bp.route("/")
 def list_employees():
-    employees = Employee.query.order_by(Employee.id).all()
+    status = request.args.get('status', 'active')
+    if status not in ('active', 'inactive', 'all'):
+        status = 'active'
+    query = Employee.query
+    if status != 'all':
+        query = query.filter(Employee.active == (status == 'active'))
+    employees = query.order_by(Employee.id).all()
+    filters = ' | '.join(f'<strong>{label}</strong>' if status == key else f'<a href="{url_for(\'emp.list_employees\', status=key)}">{label}</a>' for key, label in [('active', '在職員工'), ('inactive', '離職員工'), ('all', '全部員工')])
     rows = ""
     for e in employees:
         rows += (
@@ -20,6 +27,7 @@ def list_employees():
             f"<td>{e.name}</td>"
             f"<td>{e.area}</td>"
             f"<td>{e.default_break or 0}</td>"
+            f"<td>{'在職' if e.active else '離職'}</td>"
             f"<td>"
             f"<a href=\"{url_for('emp.edit_employee', eid=e.id)}\">編輯</a> "
             f"<form method='post' action=\"{url_for('emp.delete_employee', eid=e.id)}\" "
@@ -34,8 +42,9 @@ def list_employees():
     <!doctype html>
     <html><head>{CSS}</head><body>
       <h2>員工名單</h2>
+      <p>{filters}（{len(employees)} 人）</p>
       <table>
-        <tr><th>ID</th><th>姓名</th><th>區域</th><th>預設午休(小時)</th><th>操作</th></tr>
+        <tr><th>ID</th><th>姓名</th><th>區域</th><th>預設午休(小時)</th><th>在職狀態</th><th>操作</th></tr>
         {rows}
       </table>
       <p>
@@ -87,6 +96,9 @@ def edit_employee(eid):
     if request.method == "POST":
         emp.name = request.form["name"].strip()
         emp.area = request.form["area"].strip()
+        status = request.form.get("active")
+        if status in ("1", "0"):
+            emp.active = status == "1"
         try:
             emp.default_break = float(request.form.get("default_break", 0))
         except ValueError:
@@ -106,6 +118,10 @@ def edit_employee(eid):
           <option value="0" {'selected' if emp.default_break==0 else ''}>0</option>
           <option value="0.5" {'selected' if emp.default_break==0.5 else ''}>0.5</option>
           <option value="1" {'selected' if emp.default_break==1 else ''}>1</option>
+        </select><br>
+        在職狀態：<select name="active">
+          <option value="1" {'selected' if emp.active else ''}>在職</option>
+          <option value="0" {'selected' if not emp.active else ''}>離職</option>
         </select><br>
         <button type="submit">更新</button>
         <a href="{url_for('emp.list_employees')}">返回</a>

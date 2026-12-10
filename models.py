@@ -10,6 +10,7 @@ class Employee(db.Model):
     name = db.Column(db.String(50), nullable=False)
     area = db.Column(db.String(50))
     default_break = db.Column(db.Float, nullable=False, default=0.0)
+    active = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
 
 
 class Checkin(db.Model):

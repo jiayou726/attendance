@@ -13,6 +13,7 @@ from flask import abort, render_template, request
 from sqlalchemy.orm import selectinload
 
 from extensions import db
+from services.month_board import recipe_settings
 from models import KitchenIngredient, KitchenRecipe, KitchenRecipeIngredient
 from blueprints.order_tool import CATEGORIES, _date, _int, _recipe_cost, _recipe_total_g
 
@@ -42,7 +43,7 @@ def _install_recipe_namespace(app, namespace):
             return original_recipes(*args, **kwargs)
 
         q = request.args.get("q", "").strip()
-        query = KitchenRecipe.query.options(_recipe_bom_load())
+        query = KitchenRecipe.query.options(_recipe_bom_load(),selectinload(KitchenRecipe.tags))
         if q:
             query = query.filter(KitchenRecipe.name.ilike(f"%{q}%"))
         rows = query.order_by(
@@ -57,7 +58,7 @@ def _install_recipe_namespace(app, namespace):
         )
         return render_template(
             "kitchen/recipes.html",
-            rows=rows,
+            rows=rows, recipe_settings=recipe_settings,
             edit_row=edit_row,
             categories=CATEGORIES,
             q=q,
@@ -74,7 +75,7 @@ def _install_recipe_namespace(app, namespace):
     @wraps(original_recipe_detail)
     def recipe_detail_view(recipe_id: int, *args, **kwargs):
         recipe = (
-            KitchenRecipe.query.options(_recipe_bom_load())
+            KitchenRecipe.query.options(_recipe_bom_load(),selectinload(KitchenRecipe.tags))
             .filter(KitchenRecipe.id == recipe_id)
             .one_or_none()
         )
@@ -95,7 +96,7 @@ def _install_recipe_namespace(app, namespace):
         )
         return render_template(
             "kitchen/recipe_detail.html",
-            recipe=recipe,
+            recipe=recipe, prefs=recipe_settings(recipe),
             ingredients=ingredients_all,
             ingredient_options=[
                 {

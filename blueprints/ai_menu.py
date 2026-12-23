@@ -177,14 +177,31 @@ def ingredient_nutrition_update(ingredient_id):
 
 @order_bp.get("/recipe-tags")
 def recipe_tags():
-    recipes=(KitchenRecipe.query.options(joinedload(KitchenRecipe.ingredients).joinedload(KitchenRecipeIngredient.ingredient),joinedload(KitchenRecipe.tags)).order_by(KitchenRecipe.category,KitchenRecipe.name).all());rows=[{"recipe":r,"manual":{x.tag for x in r.tags if x.source=="manual"},"suggested":tag_service.suggest_tags(r),"nutrition":recipe_nutrition(r)} for r in recipes];return render_template("kitchen/recipe_tags.html",rows=rows[:200],total=len(rows),tag_defs=tag_service.TAG_DEFS,categories=CATEGORY_ORDER,category="",q="",only="")
+    return redirect(url_for("order_tool.recipes"))
 
-@order_bp.post("/recipe-tags")
-def recipe_tags_save():
-    ids=[_int(x,default=0) for x in request.form.getlist("recipe_id")];ids=[x for x in ids if x]
-    if not ids:
-        one=_int(request.form.get("recipe_id"),default=0);ids=[one] if one else []
-    recipes=KitchenRecipe.query.options(joinedload(KitchenRecipe.tags)).filter(KitchenRecipe.id.in_(ids)).all() if ids else []
-    for r in recipes:tag_service.set_manual_tags(db.session,r,set(request.form.getlist(f"tags_{r.id}")) or set(request.form.getlist("tags")))
-    return _commit("菜色標記已儲存。","order_tool.recipe_tags")
 
+@order_bp.post("/recipes/<int:recipe_id>/menu-settings")
+def recipe_menu_settings(recipe_id):
+    recipe=db.session.get(KitchenRecipe,recipe_id)
+    if not recipe:
+        abort(404)
+    allowed={"pork","chicken","fish","beef","fried","sweet_soup","egg","tofu","curry","dark_vegetable"}
+    wanted=set(request.form.getlist("traits")) & allowed
+    cost=request.form.get("cost","")
+    if cost not in ("","g","y","r"):
+        abort(400)
+    if cost and recipe.category in ("主菜","副菜"):
+        wanted.add("cost_"+cost)
+    existing={t.tag:t for t in recipe.tags}
+    for tag,row in existing.items():
+        if (tag in allowed or tag in ("cost_r","cost_y","cost_g")) and tag not in wanted:
+            db.session.delete(row)
+    for tag in wanted-existing.keys():
+        db.session.add(month_board.T(recipe_id=recipe.id,tag=tag,source="manual"))
+    return _commit("配方設定已儲存，重新開啟月菜單即可更新。","order_tool.recipe_detail",recipe_id=recipe.id)
+
+
+@order_bp.get("/ai-menu/month.xlsx")
+def month_excel():
+    from services.month_export import download
+    return download()

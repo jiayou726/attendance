@@ -16,6 +16,23 @@
   <div class="actions no-print"><a class="btn secondary" href="{{ url_for('order_tool.recipes') }}">← 菜色清單</a><a class="btn ok" href="{{ url_for('order_tool.summary', week=week_start.isoformat()) if week_start else url_for('order_tool.summary') }}">回總表</a></div>
 </div>
 
+<section class="card no-print" style="margin:12px 0">
+<form method="post" action="{{url_for('order_tool.recipe_menu_settings',recipe_id=recipe.id)}}">
+<input type="hidden" name="_csrf_token" value="{{csrf_token()}}">
+<div class="row center-y"><b>排菜設定</b>
+{% if prefs.label %}<label>每份成本
+<select name="cost" style="width:auto"><option value="">自動判定</option>
+{% for k,t in [('g','🟢 低'),('y','🟡 中'),('r','🔴 高')] %}<option value="{{k}}" {% if 'cost_'+k in prefs.tags %}selected{% endif %}>{{t}}</option>{% endfor %}
+</select></label><b>{{prefs.label}}</b> {{prefs.source}} <small>主菜 15 / 20 元，副菜 4 / 5 元分級</small>{% endif %}
+</div>
+<div class="row center-y" style="flex-wrap:wrap;margin:10px 0">
+{% for k,t in [('pork','豬'),('chicken','雞'),('fish','魚'),('beef','牛'),('fried','油炸'),('sweet_soup','甜湯'),('egg','蛋'),('tofu','豆製品'),('curry','咖哩'),('dark_vegetable','深色蔬菜')] %}
+<label style="display:flex;align-items:center;gap:4px"><input type="checkbox" name="traits" value="{{k}}" style="width:18px;height:18px" {% if k in prefs.tags %}checked{% endif %}>{{t}}</label>
+{% endfor %}
+<button class="btn">儲存排菜設定</button></div>
+<div class="muted">主菜肉類可複選，未指定時依菜名與食材推估。修改會套用至所有使用這道配方的月菜單。</div>
+{% if not recipe.ingredients %}<div class="notice">請先加入食材並填寫每人用量。</div>{% elif prefs.missing %}<div class="notice">請核對單價、規格或用量：{{prefs.missing|join('、')}}。下方成本只包含已知金額。</div>{% endif %}
+</form></section>
 <div class="grid">
   <section class="card span-8">
     <h2>目前配方</h2>
@@ -47,3 +64,4 @@
   </section>
 </div>
 {% endblock %}
+

@@ -1,12 +1,12 @@
 {% extends 'kitchen/base.html' %}
 {% block title %}AI 菜單｜月總菜單{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='month_board.css') }}?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='month_board.css') }}?v=3">{% endblock %}
 {% block content %}
-<section id="mb" data-api="{{ url_for('order_tool.ai_month') }}" data-csrf="{{ csrf_token() }}" data-token="{{token}}" data-today="{{today}}">
+<section id="mb" data-recipes="{{url_for('order_tool.recipes')}}" data-api="{{ url_for('order_tool.ai_month') }}" data-csrf="{{ csrf_token() }}" data-token="{{token}}" data-today="{{today}}">
 <div class="mbbar">
 <strong>AI 菜單</strong>
 <select id="boards" aria-label="開啟月菜單"><option value="">＋ 建立總菜單</option>{% for b in boards %}<option value="{{b.id}}">{{b.month}} · {{b.name}}</option>{% endfor %}</select>
-<a href="{{url_for('order_tool.recipe_tags')}}">菜色標記</a>
+<a href="{{url_for('order_tool.recipes')}}">菜色配方</a>
 {% if not session.get('kitchen_practice') %}<a href="{{url_for('order_tool.ai_menu_practice_login')}}">練習帳號</a>{% endif %}
 </div>
 <form id="make">
@@ -23,11 +23,11 @@
 <button id="undo">復原</button><button id="save">已儲存</button></div>
 <div id="schools"></div>
 <div class="mbbar" id="tools"></div>
-<div class="legend">成本　🟢 低　🟡 中　🔴 高　⚪ 待確認　｜　主菜 15 / 20 元、副菜 4 / 5 元分級。點總表菜名換菜或指定燈號。</div>
+<div class="legend">成本　🟢 低　🟡 中　🔴 高　⚪ 待確認　｜　主菜 15 / 20 元、副菜 4 / 5 元分級。點總表菜名換菜，成本配色請至菜色配方修改。</div>
 <div id="sheet"><table><thead id="heads"></thead><tbody id="rows"></tbody></table></div>
 </div>
 <div id="notice" role="status"></div>
 <dialog id="popup"><div class="mbbar"><strong id="caption"></strong><button id="closePop">關閉</button></div><div id="options"></div></dialog>
 </section>
 {% endblock %}
-{% block scripts %}<script src="{{url_for('static',filename='month_board.js')}}?v=2"></script>{% endblock %}
+{% block scripts %}<script src="{{url_for('static',filename='month_board.js')}}?v=3"></script>{% endblock %}

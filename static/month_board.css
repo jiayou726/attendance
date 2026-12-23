@@ -42,3 +42,7 @@ body:has(#mb) .wrap{max-width:none;width:100%;padding:12px}
 #mb #results{overflow:auto;max-height:40vh}
 #mb #results button{display:block;width:98%;text-align:left}
 @media(max-width:650px){#mb #sheet{max-height:53dvh}#mb .legend{font-size:11px}#mb .mbbar{gap:4px}#mb button{padding:6px 8px}#mb tr>:first-child{width:94px;min-width:94px}#mb #boards{max-width:68vw}}
+#mb .fmtTitle{margin-top:10px;font-weight:700}
+#mb #options label:has(input:checked){background:#def2ed;border-radius:6px}
+#mb #options label{padding:4px}
+#mb #tools small{flex:1 1 260px}

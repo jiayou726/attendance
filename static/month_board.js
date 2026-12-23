@@ -14,9 +14,9 @@ const week=d=>Math.floor((Date.parse(d)/86400000+3)/7);
 const dateLabel=d=>d.slice(5).replace("-","/")+" "+"日一二三四五六"[new Date(d).getUTCDay()];
 function info(x){
  const r=F[x];if(!r)return "";
- return (r.m==="?"?"肉類待核":r.m)+(r.f?" 炸物":"")+" "+(B.colors[x]?"手動":r.l[1])
+ return (r.m==="?"?"肉類待核":r.m)+(r.f?" 炸物":"")+" "+r.l[1]
 }
-function dot(x){return dots[B.colors[x]||F[x]?.l[0]||""]}
+function dot(x){return dots[F[x]?.l[0]||""]}
 async function send(method,payload,id){
  const headers={"X-Board":root.dataset.token,"Accept":"application/json"};
  let body;
@@ -63,7 +63,7 @@ async function open(id,data){
  if(!id&&!data){$("work").hidden=true;$("make").hidden=false;return}
  loading=true;$("notice").textContent=data?"正在排菜…":"讀取中…";$("boards").disabled=true;$("make").querySelector("button").disabled=true;
  try{
-  board=await send(data?"POST":"GET",data,id);B=board.body;F=board.foods;s="";undo=[];
+  board=await send(data?"POST":"GET",data,id);B=board.body;B.formats??={};F=board.foods;s="";undo=[];
   if(!Array.from($("boards").options).some(o=>o.value==board.id))$("boards").add(new Option(board.month+" · "+board.name,board.id),1);
   $("boards").value=board.id;$("work").hidden=false;$("make").hidden=true;$("notice").textContent="";
   $("schools").replaceChildren(...[{id:"",name:"總菜單"},...board.schools].map(a=>{
@@ -83,9 +83,9 @@ function swap(d,i){
  const id=B.days[d][i],r=F[id],o=pop(dateLabel(d)+"　"+labels[i]);
  const affected=board.schools.filter(a=>picks(a.id,d).includes(i)).map(a=>a.name);
  if(affected.length)o.append(el("p","已選此格的學校會同步更新："+affected.join("、"),"warn"));
- if(r?.l[0]){
-  o.append(el("p",r.n+" · "+info(id)+"　指定本稿同一道菜的燈號"));
-  for(const k of ["g","y","r",""])o.append(button(dots[k]||"回自動",()=>{close();change(()=>{if(k)B.colors[id]=k;else delete B.colors[id]})}))
+ if(r){
+  const a=el("a","查看或修改菜色配方 ↗");
+  a.href=root.dataset.recipes+"/"+id;a.target="_blank";a.rel="noopener";o.append(a)
  }
  const input=el("input"),list=el("div");input.placeholder="搜尋菜名或肉類";input.type="search";list.id="results";
  o.append(input,list);
@@ -111,47 +111,106 @@ function copy(ds,label){
  const msg=el("p");o.append(msg,button("確認複製",()=>{
   const jobs=[];
   for(const [t,c] of targets)if(c.checked)for(const d of ds)if(picks(s,d).length&&(overwrite.checked||!picks(t,d).length))jobs.push([t,d]);
-  if(jobs.some(([t,d])=>picks(s,d).filter(i=>group(i)==="主").length>(B.double.includes(t)?2:1))){
-   msg.textContent="雙主菜無法整份複製到單主菜學校，請先調整該校規格";return
-  }
   if(!jobs.length){msg.textContent="請勾選學校並確認有可複製的日期";return}
   if(overwrite.checked&&!confirm("即將寫入 "+jobs.length+" 筆學校日選擇，確定覆蓋？"))return;
   close();change(()=>{for(const [t,d] of jobs)(B.picks[t]??={})[d]=[...picks(s,d)]})
  },"primary"))
 }
 function group(i){return i===9?"主":slots[i]}
+function format(){
+ return B.formats[s]??[0,4,...(B.double.includes(s)?[5]:[]),10,11,15,16]
+}
 function toggle(d,i){
  change(()=>{
-  let a=picks(s,d),g=group(i);
-  if(a.includes(i))a=a.filter(j=>j!==i);
-  else{
-   let same=a.filter(j=>group(j)===g);
-   if(g!=="副"&&same.length>=(g==="主"&&B.double.includes(s)?2:1))a=a.filter(j=>j!==same[0]);
-   a=[...a,i]
+  const a=picks(s,d),g=group(i),cap=format().filter(j=>group(j)===g).length;
+  let next=a.filter(j=>j!==i);
+  if(!a.includes(i)){
+   const same=next.filter(j=>group(j)===g);
+   if(g!=="副"&&cap===1&&same.length===1)next=next.filter(j=>j!==same[0]);
+   next.push(i)
   }
-  (B.picks[s]??={})[d]=a
+  (B.picks[s]??={})[d]=next
  })
 }
+function editFormat(){
+ const o=pop("選擇填入格式 · "+board.schools.find(a=>a.id===s).name),chosen=format(),inputs=[];
+ o.append(el("p","勾選每天要帶入的欄位。儲存格式不會改動已選好的日期。"));
+ for(const [label,start,end] of [["主食",0,3],["主菜與蔬食",3,10],["副菜",10,15],["其他",15,18]]){
+  o.append(el("div",label,"fmtTitle"));
+  for(let i=start;i<end;i++){
+   const input=el("input"),l=el("label");input.type="checkbox";input.checked=chosen.includes(i);inputs.push(input);
+   l.append(input,labels[i]);o.append(l)
+  }
+ }
+ o.append(el("hr"),button("儲存格式",()=>{
+  const fmt=inputs.flatMap((x,i)=>x.checked?[i]:[]);
+  if(!fmt.length){alert("請至少選一個欄位");return}
+  close();change(()=>B.formats[s]=fmt)
+ },"primary"))
+}
+function fill(){
+ const fmt=format(),empty=on().filter(d=>!picks(s,d).length);
+ const ok=empty.filter(d=>fmt.every(i=>dish(d,i)));
+ if(ok.length)change(()=>{
+  B.formats[s]=[...fmt];
+  for(const d of ok)(B.picks[s]??={})[d]=[...fmt]
+ });
+ const skipped=empty.filter(d=>!ok.includes(d));
+ alert("已填入 "+ok.length+" 天。"+(skipped.length?"以下日期缺少指定菜色，已略過："+skipped.map(dateLabel).join("、"):""))
+}
+function rice(){
+ const id=["白飯","白米飯","香Q白飯"].map(n=>Object.keys(F).find(k=>F[k].k==="飯"&&F[k].n.trim()===n)).find(Boolean);
+ if(!id){alert("請先在菜色配方啟用白飯或白米飯");return}
+ const ds=on().filter(d=>B.days[d][0]!==id);
+ if(!ds.length){alert("主食一已是白飯");return}
+ if(!confirm("將 "+ds.length+" 個供餐日的主食一改成白飯。白飯已在其他欄時會對調。各校已勾選的餐點會保留原菜名，未選用的主食可能被移除。確定套用？"))return;
+ let skipped=0;
+ change(()=>{
+  for(const d of ds){
+   const row=B.days[d],old=row[0],selected=Object.values(B.picks).some(a=>a[d]?.includes(0));
+   let j=row.indexOf(id);
+   if(j<0&&selected)j=[1,2].find(i=>!Object.values(B.picks).some(a=>a[d]?.includes(i)))??-1;
+   if(j<0&&selected){skipped++;continue}
+   row[0]=id;
+   if(j>0){
+    row[j]=old;
+    for(const a of Object.values(B.picks))if(a[d])a[d]=a[d].map(i=>i===0?j:i===j?0:i)
+   }
+  }
+ });
+ if(skipped)alert(skipped+" 天的三個主食都已被選用，已略過。")
+}
+async function exportBoard(){
+ if(busy){alert("正在儲存，請稍候再匯出");return}
+ if(dirty)await save();
+ if(busy||dirty)return;
+ const o=pop("匯出 Excel");
+ const modes=[["master","月總表（含成本底色）"],["all","總表＋全部學校（分工作表）"]];
+ if(s)modes.unshift([s,board.schools.find(a=>a.id===s).name+" · 僅本校"]);
+ for(const [scope,name] of modes)o.append(button(name,async()=>{
+  const query=new URLSearchParams({scope,id:board.id,revision:board.revision});
+  const btns=[...o.querySelectorAll("button")];btns.forEach(b=>b.disabled=true);
+  try{
+   const r=await fetch(api+".xlsx?"+query);
+   if(r.status===409)throw Error("菜單已被更新，請重新載入後匯出");
+   if(!r.ok||r.redirected||!r.headers.get("Content-Type")?.includes("spreadsheetml"))throw Error("無法匯出，請確認登入狀態後重試");
+   const a=el("a"),url=URL.createObjectURL(await r.blob());a.href=url;
+   a.download=board.month+"_"+board.name+"_"+({"all":"總表及各校",master:"總表"}[scope]||board.schools.find(x=>x.id===scope).name)+".xlsx";
+   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);close()
+  }catch(e){alert(e.message)}finally{btns.forEach(b=>b.disabled=false)}
+ },"primary"))
+}
 function draw(){
- const sheet=$("sheet"),pos=[sheet.scrollLeft,sheet.scrollTop],ds=on(),dual=B.double.includes(s);
+ const sheet=$("sheet"),pos=[sheet.scrollLeft,sheet.scrollTop],ds=on();
  for(const b of $("schools").children)b.setAttribute("aria-pressed",String(b.dataset.id===s));
  $("current").textContent=s?"選菜中 · "+board.schools.find(a=>a.id===s).name:"總菜單 · 點菜名換菜";
  $("undo").disabled=!undo.length;
  $("tools").replaceChildren();
  if(s){
-  $("tools").append(button(dual?"雙主菜 ✓":"單主菜 ✓",()=>{
-   if(dual&&dates().some(d=>picks(s,d).filter(i=>group(i)==="主").length>1)&&!confirm("切回單主菜將保留每天第一道主菜，確定？"))return;
-   change(()=>{
-    B.double=dual?B.double.filter(x=>x!==s):[...B.double,s];
-    if(dual)for(const d of dates()){
-     const p=picks(s,d),main=p.find(i=>group(i)==="主");
-     if(p.length)B.picks[s][d]=p.filter(i=>group(i)!=="主"||i===main)
-    }
-   })
-  }),button("填入空白日",()=>{
-   change(()=>{for(const d of ds)if(!picks(s,d).length)(B.picks[s]??={})[d]=[0,4,...(dual?[5]:[]),10,11,15,16].filter(i=>dish(d,i))})
-  }),button("複製整月",()=>copy(ds,"整月")),el("small","預設一主食、兩副菜、青菜、湯。肉類為標記或食材推估。"))
- }
+  $("tools").append(button("選擇格式",editFormat),button("填入空白日",fill,"primary"),button("複製整月",()=>copy(ds,"整月")),
+    el("small","套用欄位 · "+format().map(i=>labels[i]).join("、")))
+ }else $("tools").append(button("主食一套用白飯",rice))
+ $("tools").append(button("匯出 Excel",exportBoard,"primary"))
  const head=el("tr");for(const n of ["日期",...labels])head.append(el("th",n));$("heads").replaceChildren(head);
  const frag=document.createDocumentFragment();let prev=meats(board.prev[s]||[]),complete=0,warnings=0,lastWeek;
  for(const d of dates()){
@@ -165,10 +224,9 @@ function draw(){
    const repeat=current.filter(m=>prev.includes(m));
    if(repeat.length)flags.push("連續"+repeat.join("、")+"肉，建議換菜");
    if(mains.some(i=>dish(d,i)?.m==="?"))flags.push("肉類待核");
-   if(mains.length!==(dual?2:1)||a.filter(i=>group(i)==="副").length<2||[..."飯青湯"].some(k=>!a.some(i=>group(i)===k)))flags.push("未選齊");
-   else complete++;
+   if(a.length)complete++;
    if(a.filter(i=>dish(d,i)?.f).length>1)flags.push("多道炸物");
-   if(a.filter(i=>(B.colors[B.days[d][i]]||dish(d,i)?.l[0])==="r").length>1)flags.push("多道紅燈");
+   if(a.filter(i=>(dish(d,i)?.l[0])==="r").length>1)flags.push("多道紅燈");
    if(a.length)prev=current;
    cell.append(button("複製日",()=>copy([d],dateLabel(d)),"mini"));
    if(lastWeek!==week(d))cell.append(button("複製週",()=>copy(ds.filter(x=>week(x)===week(d)),"本週"),"mini"));
@@ -179,14 +237,14 @@ function draw(){
   B.days[d].forEach((x,i)=>{
    const td=el("td"),r=F[x],selected=s&&a.includes(i);
    const b=button((s?(selected?"☑ ":"☐ "):"")+dot(x)+(r?.n||(x?"已停用":"＋")),()=>s?toggle(d,i):swap(d,i),
-      "dish "+(B.colors[x]||r?.l[0]||"")+(selected?" chosen":""));
+      "dish "+(r?.l[0]||"")+(selected?" chosen":""));
    if(s){b.disabled=!r&&!selected;b.setAttribute("aria-pressed",String(!!selected))}
    if(r)b.append(el("small",info(x)));
    td.append(b);tr.append(td)
   });
   frag.append(tr)
  }
- $("summary").textContent=(s?complete+"/"+ds.length+" 天選齊":ds.length+" 個供餐日")+(warnings?" · "+warnings+" 天提醒":"");
+ $("summary").textContent=(s?"已填 "+complete+" 天 · 空白 "+(ds.length-complete)+" 天":ds.length+" 個供餐日")+(warnings?" · "+warnings+" 天提醒":"");
  $("rows").replaceChildren(frag);sheet.scrollTo(...pos)
 }
 })();

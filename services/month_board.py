@@ -36,10 +36,13 @@ def protein(name, tags, parts):
     return manual or match(name) or match(" ".join(parts)) or "?"
 
 
-def light(cat, name, rows):
+def light(cat, name, rows, tags=()):
     if cat not in ("主菜","副菜"):
         return ["",""]
-    if rows and all(p and p>0 and u and u>0 and q and q>0 and base=="g"
+    for c in "ryg":
+        if "cost_"+c in tags:
+            return [c,"配方指定"]
+    if rows and all(p and p>0 and u and u>0 and q and q>0 and base
                     and status in ("manual","estimated") for _,p,u,q,base,status in rows):
         amount = sum(p*q/u for _,p,u,q,_,_ in rows).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         low, high = (15,20) if cat=="主菜" else (4,5)
@@ -57,6 +60,16 @@ def light(cat, name, rows):
     if len(matches)==1 and name not in ("三杯魚丁","五香滷腿排","蒲燒雕魚110P"):
         return [matches.pop(),"品項推估"]
     return ["u","待確認"]
+
+
+def recipe_settings(recipe):
+    tags={t.tag for t in recipe.tags}
+    rows=[(i.name,i.unit_price,i.grams_per_purchase_unit,x.grams_per_person,i.base_unit,x.quantity_status)
+          for x in recipe.ingredients for i in [x.ingredient] if i]
+    code,source=light(recipe.category,recipe.name,rows,tags)
+    label={"r":"🔴 高","y":"🟡 中","g":"🟢 低","u":"⚪ 待確認","":""}[code]
+    missing=[n for n,p,u,q,base,status in rows if not p or p<=0 or not u or u<=0 or not q or q<=0 or status=="pending"]
+    return dict(label=label,source=source,tags=tags,missing=missing)
 
 
 def catalog():
@@ -77,7 +90,7 @@ def catalog():
             slot="蔬"
         if slot=="湯" and "sweet_soup" in tags[rid]:
             slot="甜"
-        result[str(rid)] = dict(n=name,k=slot,l=light(cat,name,parts[rid]),
+        result[str(rid)] = dict(n=name,k=slot,l=light(cat,name,parts[rid],tags[rid]),
             m=protein(name,tags[rid],[x[0] for x in parts[rid]]) if slot=="主" else "",
             f="fried" in tags[rid])
     return result
@@ -91,6 +104,7 @@ def generate(month, foods, history):
     for pool in pools.values():
         rng.shuffle(pool)
         pool.sort(key=lambda x:x in history)
+    rice = next((x for n in ("白飯","白米飯","香Q白飯") for x in pools["飯"] if foods[x]["n"].strip()==n), None)
     days, last, previous = {}, {}, {}
     y,m = map(int,month.split("-"))
     for d in range(1,calendar.monthrange(y,m)[1]+1):
@@ -99,6 +113,9 @@ def generate(month, foods, history):
             continue
         row = []
         for j,k in enumerate(SLOTS):
+            if j==0 and rice:
+                row.append(rice)
+                continue
             pool = pools[k]
             want = "豬雞魚雞豬"[(day.weekday()+j-4)%5]
             def score(x):
@@ -115,12 +132,18 @@ def generate(month, foods, history):
                 last[pick]=len(days)
                 previous[j]=foods[pick]["m"]
         days[day.isoformat()]=row
-    return dict(days=days, picks={}, off=[], colors={}, double=[])
+    return dict(days=days, picks={}, off=[], colors={}, double=[], formats={})
 
 
 def valid(body, old):
     if not isinstance(body,dict) or set(body)!=set(old):
         return False
+    formats=body.get("formats",{})
+    if not isinstance(formats,dict):
+        return False
+    for key,indices in formats.items():
+        if not key.isdecimal() or not isinstance(indices,list) or not all(type(i)==int and 0<=i<len(SLOTS) for i in indices) or len(indices)!=len(set(indices)):
+            return False
     days,picks,off,colors,double = (body[k] for k in ("days","picks","off","colors","double"))
     if not all(isinstance(x,dict) for x in (days,picks,colors)) or not isinstance(off,list) or not isinstance(double,list):
         return False
@@ -172,6 +195,8 @@ def api():
             abort(404)
         old=json.loads(board.body)
         new=data.get("body")
+        if isinstance(new,dict) and "formats" in new:
+            old.setdefault("formats",{})
         if not valid(new,old):
             abort(400)
         changed=[(i,x) for d,row in new["days"].items() for i,x in enumerate(row) if x and x!=old["days"][d][i]]
@@ -204,6 +229,9 @@ def api():
     if not board:
         history={x for b in prior for row in b["days"].values() for x in row}
         body=generate(month,foods,history)
+        for prior_board in prior:
+            for school,fmt in prior_board.get("formats",{}).items():
+                body["formats"].setdefault(school,fmt)
         board=Board(name=name,month=month,body=json.dumps(body))
         db.session.add(board)
         try:

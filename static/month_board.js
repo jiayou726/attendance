@@ -18,9 +18,17 @@ function info(x){
 }
 function dot(x){return dots[B.colors[x]||F[x]?.l[0]||""]}
 async function send(method,payload,id){
- const r=await fetch(api+(id?"?id="+encodeURIComponent(id):""),{method,headers:{"Content-Type":"application/json","X-Board":root.dataset.token},body:payload?JSON.stringify(payload):undefined});
+ const headers={"X-Board":root.dataset.token,"Accept":"application/json"};
+ let body;
+ if(method==="POST")body=new URLSearchParams({...payload,_csrf_token:root.dataset.csrf});
+ if(method==="PUT"){headers["Content-Type"]="application/json";body=JSON.stringify(payload)}
+ let r;
+ try{r=await fetch(api+(id?"?id="+encodeURIComponent(id):""),{method,headers,body})}
+ catch{throw Error("網路連線中斷，請保留此頁並重試。")}
  if(r.status===409)throw Error("另一個視窗已更新，請保留畫面並另開核對，避免覆蓋。");
- if(!r.ok||r.redirected)throw Error("連線或登入失效，請重新登入後再試。");
+ if(r.status===401||(r.redirected&&new URL(r.url).pathname.endsWith("/login")))throw Error("請另開視窗登入團膳後再試。");
+ if(r.status===403||r.redirected)throw Error(method==="POST"?"建檔驗證未通過，請重新整理再建立。":"驗證未通過，請保留未儲存的畫面。");
+ if(!r.ok||!r.headers.get("Content-Type")?.includes("application/json"))throw Error("菜單請求失敗（HTTP "+r.status+"），請保留畫面。");
  return r.json()
 }
 async function save(){

@@ -160,7 +160,8 @@ def api():
             abort(403)
         if (request.content_length or 0)>256000:
             abort(413)
-        data=request.get_json()
+        # The shared order blueprint checks request.form on POST.
+        data=request.form.to_dict() if request.method=="POST" else request.get_json()
         if not isinstance(data,dict):
             abort(400)
     if request.method=="PUT":

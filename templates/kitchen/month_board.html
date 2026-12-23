@@ -2,7 +2,7 @@
 {% block title %}AI 菜單｜月總菜單{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='month_board.css') }}?v=1">{% endblock %}
 {% block content %}
-<section id="mb" data-api="{{ url_for('order_tool.ai_month') }}" data-token="{{token}}" data-today="{{today}}">
+<section id="mb" data-api="{{ url_for('order_tool.ai_month') }}" data-csrf="{{ csrf_token() }}" data-token="{{token}}" data-today="{{today}}">
 <div class="mbbar">
 <strong>AI 菜單</strong>
 <select id="boards" aria-label="開啟月菜單"><option value="">＋ 建立總菜單</option>{% for b in boards %}<option value="{{b.id}}">{{b.month}} · {{b.name}}</option>{% endfor %}</select>
@@ -30,4 +30,4 @@
 <dialog id="popup"><div class="mbbar"><strong id="caption"></strong><button id="closePop">關閉</button></div><div id="options"></div></dialog>
 </section>
 {% endblock %}
-{% block scripts %}<script src="{{url_for('static',filename='month_board.js')}}?v=1"></script>{% endblock %}
+{% block scripts %}<script src="{{url_for('static',filename='month_board.js')}}?v=2"></script>{% endblock %}

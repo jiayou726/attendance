@@ -1,0 +1,33 @@
+{% extends 'kitchen/base.html' %}
+{% block title %}AI 菜單｜月總菜單{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='month_board.css') }}?v=1">{% endblock %}
+{% block content %}
+<section id="mb" data-api="{{ url_for('order_tool.ai_month') }}" data-token="{{token}}" data-today="{{today}}">
+<div class="mbbar">
+<strong>AI 菜單</strong>
+<select id="boards" aria-label="開啟月菜單"><option value="">＋ 建立總菜單</option>{% for b in boards %}<option value="{{b.id}}">{{b.month}} · {{b.name}}</option>{% endfor %}</select>
+<a href="{{url_for('order_tool.recipe_tags')}}">菜色標記</a>
+{% if not session.get('kitchen_practice') %}<a href="{{url_for('order_tool.ai_menu_practice_login')}}">練習帳號</a>{% endif %}
+</div>
+<form id="make">
+<small>月總菜單　／　建立草稿</small>
+<h2>這次要排幾月的菜單？</h2>
+<p>輸入名稱就會帶入月份。按下建立才會排菜，同月同名會開啟原稿。</p>
+<div class="mbbar"><input required id="boardName" placeholder="例如 1 月菜單" maxlength="80" aria-label="菜單名稱">
+<input type="month" required id="month" min="2000-01" max="2099-12" aria-label="供餐月份">
+<button class="primary">建立並自動排菜</button></div>
+<p>預排週一到週五，假日可在總表設為停餐。草稿不會變更採購。</p>
+</form>
+<div id="work" hidden>
+<div class="mbbar"><strong id="current"></strong><span id="summary"></span>
+<button id="undo">復原</button><button id="save">已儲存</button></div>
+<div id="schools"></div>
+<div class="mbbar" id="tools"></div>
+<div class="legend">成本　🟢 低　🟡 中　🔴 高　⚪ 待確認　｜　主菜 15 / 20 元、副菜 4 / 5 元分級。點總表菜名換菜或指定燈號。</div>
+<div id="sheet"><table><thead id="heads"></thead><tbody id="rows"></tbody></table></div>
+</div>
+<div id="notice" role="status"></div>
+<dialog id="popup"><div class="mbbar"><strong id="caption"></strong><button id="closePop">關閉</button></div><div id="options"></div></dialog>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{url_for('static',filename='month_board.js')}}?v=1"></script>{% endblock %}

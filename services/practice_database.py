@@ -28,6 +28,7 @@ MASTER_TABLES = (
     "kitchen_recipe_tag", "kitchen_meal_profile",
 )
 OPERATIONAL_TABLES = (
+    "kitchen_month_board",
     "kitchen_menu_plan", "kitchen_menu_plan_item", "kitchen_daily_dish_note",
     "kitchen_menu_assignment", "kitchen_purchase_order",
     "kitchen_purchase_order_item", "kitchen_menu_draft",
@@ -523,11 +524,11 @@ def _ensure_workspace_estimate_columns(account: dict) -> None:
         if is_postgres:
             _upgrade_postgres_master_views(connection, engine, key)
         if is_postgres:
-            missing=tuple(t.name for t in ftrace_models.TABLES if not inspect(connection).has_table(t.name,schema=key))
+            missing=tuple(t.name for t in [*ftrace_models.TABLES, db.metadata.tables["kitchen_month_board"]] if not inspect(connection).has_table(t.name,schema=key))
             if missing:
                 _clone_operational_tables(connection, key, missing)
         else:
-            db.metadata.create_all(connection, tables=list(ftrace_models.TABLES))
+            db.metadata.create_all(connection, tables=[*ftrace_models.TABLES, db.metadata.tables["kitchen_month_board"]])
         # Old practice tables do not automatically receive newly added
         # columns from public; missing ones cause UndefinedColumn on SELECT.
         upgrades = {
@@ -681,3 +682,4 @@ def practice_master_write_blocked(endpoint: str | None) -> bool:
         "order_tool.ai_menu_swap_new", "order_tool.catalog_import",
         "order_tool.catalog_import_apply", "order_tool.procurement_manual_item_create",
     }
+

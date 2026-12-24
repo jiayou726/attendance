@@ -9,6 +9,7 @@ from flask import abort, jsonify, render_template, request, session
 from sqlalchemy import literal, literal_column
 from sqlalchemy.exc import IntegrityError
 from extensions import db
+from services.menu_traits import infer, overrides, APPLY, SHAPES, OPTIONS, FIELDS
 from models import KitchenRecipe as R, KitchenIngredient as I, KitchenRecipeIngredient as L, KitchenSchool
 from ai_models import KitchenRecipeTag as T
 
@@ -69,7 +70,17 @@ def recipe_settings(recipe):
     code,source=light(recipe.category,recipe.name,rows,tags)
     label={"r":"🔴 高","y":"🟡 中","g":"🟢 低","u":"⚪ 待確認","":""}[code]
     missing=[n for n,p,u,q,base,status in rows if not p or p<=0 or not u or u<=0 or not q or q<=0 or status=="pending"]
-    return dict(label=label,source=source,tags=tags,missing=missing)
+    auto,values,prep=infer(recipe.category,recipe.name,rows,tags)
+    saved=overrides(tags)
+    if "cost" in APPLY.get(recipe.category,""):
+        auto["cost"]=light(recipe.category,recipe.name,rows)[0]
+        values["cost"]=code
+    state="已確認" if "menu_checked" in tags else "待補" if not rows or any(not v or v=="u" for v in values.values()) else "自動判斷"
+    return dict(label=label,source=source,missing=missing,auto=auto,values=values,
+                saved=saved,state=state,prep=prep,cat=recipe.category)
+
+def editor_data():
+    return dict(fields=FIELDS,options=OPTIONS,shapes=SHAPES,apply=APPLY)
 
 
 def catalog():
@@ -88,11 +99,12 @@ def catalog():
             continue
         if slot=="主" and (kind=="vegetarian" or "vegetarian" in tags[rid]):
             slot="蔬"
-        if slot=="湯" and "sweet_soup" in tags[rid]:
+        _,v,prep=infer(cat,name,parts[rid],tags[rid])
+        if slot=="湯" and v.get("shape")=="甜湯":
             slot="甜"
         result[str(rid)] = dict(n=name,k=slot,l=light(cat,name,parts[rid],tags[rid]),
-            m=protein(name,tags[rid],[x[0] for x in parts[rid]]) if slot=="主" else "",
-            f="fried" in tags[rid])
+            m=(v["food"] if v["food"] in ("豬","雞","魚","牛","鴨","海鮮") else "?") if slot=="主" else "",
+            f=v.get("cook")=="炸",prep=prep,**v)
     return result
 
 
@@ -118,15 +130,31 @@ def generate(month, foods, history):
                 continue
             pool = pools[k]
             want = "豬雞魚雞豬"[(day.weekday()+j-4)%5]
+            used=[foods[x] for x in row if x]
+            side_types={item.get("food") for item in used if item["k"]=="副"}
+            proteins={item.get("m") for item in used if item["k"]=="主"}
+            red=sum(item["l"][0]=="r" for item in used)
             def score(x):
                 item = foods[x]
                 if k=="青":
                     return int(("產銷" if day.weekday() in (0,2) else "有機") not in item["n"])
-                return (int(len(days)-last.get(x,-100)<5),
+                shape=item.get("shape")
+                # Prefer a compatible pair of choices, without assigning a school meal.
+                pair=(j==6 and shape!="大塊肉") or (j==7 and shape!="散塊肉")
+                return (int(day.weekday()==0 and item.get("prep",False)),
+                        int(pair and day.weekday() in (1,3)),
+                        int(len(days)-last.get(x,-100)<5),
                         int(k=="主" and bool(set(item["m"]) & set(previous.get(j,"")))),
                         int(k=="主" and j in (4,5) and item["m"]!=want),
+                        int(k=="主" and j in (4,5,8) and item["m"] in proteins),
+                        int(k=="副" and (not item.get("food") or item.get("food") in side_types)),
+                        int(red>=2 and item["l"][0]=="r"),
+                        int(item.get("f",False) or item.get("semi") in ("豆魚蛋肉類","全穀類")),
                         int(x in last),int(x in history))
-            pick = min((x for x in pool if x not in row),key=score,default="")
+            pick = min((x for x in pool if x not in row
+                        and not (day.weekday()==0 and foods[x].get("cook") in ("炸","烤"))
+                        and not (day.weekday()==2 and foods[x].get("shape")=="特餐")),
+                       key=score,default="")
             row.append(pick)
             if pick:
                 last[pick]=len(days)

@@ -13,7 +13,7 @@ from flask import abort, render_template, request
 from sqlalchemy.orm import selectinload
 
 from extensions import db
-from services.month_board import recipe_settings
+from services.month_board import recipe_settings, editor_data
 from models import KitchenIngredient, KitchenRecipe, KitchenRecipeIngredient
 from blueprints.order_tool import CATEGORIES, _date, _int, _recipe_cost, _recipe_total_g
 
@@ -58,7 +58,7 @@ def _install_recipe_namespace(app, namespace):
         )
         return render_template(
             "kitchen/recipes.html",
-            rows=rows, recipe_settings=recipe_settings,
+            rows=rows, recipe_settings=recipe_settings, editor=editor_data(),
             edit_row=edit_row,
             categories=CATEGORIES,
             q=q,
@@ -96,7 +96,7 @@ def _install_recipe_namespace(app, namespace):
         )
         return render_template(
             "kitchen/recipe_detail.html",
-            recipe=recipe, prefs=recipe_settings(recipe),
+            recipe=recipe, prefs=recipe_settings(recipe), editor=editor_data(),
             ingredients=ingredients_all,
             ingredient_options=[
                 {

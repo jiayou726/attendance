@@ -46,3 +46,5 @@ body:has(#mb) .wrap{max-width:none;width:100%;padding:12px}
 #mb #options label:has(input:checked){background:#def2ed;border-radius:6px}
 #mb #options label{padding:4px}
 #mb #tools small{flex:1 1 260px}
+#mb td.dailyNote{font-size:12px;text-align:left;padding:5px 8px;color:#285757;background:#f5faf8}
+#mb .dailyNote div+div{margin-top:3px}

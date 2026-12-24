@@ -2,8 +2,8 @@
 {% block title %}菜色配方{% endblock %}
 {% block content %}
 <div class="grid">
-  <section class="card span-5">
-    <h2>{{ '編輯菜色' if edit_row else '新增菜色' }}</h2>
+  <section class="card span-12" style="grid-column:1/-1">
+    <details {% if edit_row or new_name %}open{% endif %}><summary style="cursor:pointer">{{ '編輯菜色' if edit_row else '新增菜色' }}</summary>
     <form class="main-form" method="post" action="{{ url_for('order_tool.recipe_update', recipe_id=edit_row.id) if edit_row else url_for('order_tool.recipes') }}">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div class="field"><label>菜色名稱</label><input name="name" required value="{{ edit_row.name if edit_row else new_name }}" placeholder="南洋綠咖哩雞"></div><br>
@@ -12,10 +12,10 @@
       <div class="field"><label>備註</label><textarea name="note">{{ edit_row.note if edit_row and edit_row.note else '' }}</textarea></div><br>
       <button class="btn">{{ '儲存修改' if edit_row else '建立後設定配方' }}</button>
       {% if edit_row %}<a class="btn secondary" href="{{ url_for('order_tool.recipes') }}">取消</a>{% endif %}
-    </form>
+    </form></details>
   </section>
 
-  <section class="card span-7">
+  <section class="card span-12" style="grid-column:1/-1">
     <div class="top"><h2>菜色清單</h2><form method="get" class="search-form"><input name="q" value="{{ q }}" placeholder="搜尋菜色，例如茄汁豬柳"><button class="btn secondary">搜尋</button></form></div>
     <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:10px 0 4px">
       <div class="field" style="min-width:200px">
@@ -29,10 +29,12 @@
       <div id="recipe-filter-count" class="muted" style="padding-bottom:8px"></div>
     </div>
     <div class="muted">這裡的生料合計只加總 g 類食材；「個/人」食材請點進配方查看。</div><br>
+    {% include 'kitchen/menu_editor.html' %}
     {% if rows %}<div class="table-scroll"><table>
-      <thead><tr><th>分類</th><th>菜色</th><th>成本燈號</th><th class="right">g 類 AP 生料</th><th class="right">打菜量</th><th>AI 菜單</th><th>操作</th></tr></thead>
+      <thead><tr><th>菜色</th><th>排菜設定</th><th class="right">g 類 AP 生料</th><th class="right">打菜量</th><th>AI 菜單</th><th>操作</th></tr></thead>
       <tbody>{% for r in rows %}<tr class="recipe-row" data-category="{{ r.category or '其他' }}">
-        <td><span class="pill">{{ r.category or '未分類' }}</span></td><td>{{ r.name }}</td>{% set pref=recipe_settings(r) %}<td>{{ pref.label }} <small>{{ pref.source }}</small>{% if not r.ingredients %}<br>缺食材{% elif pref.missing %}<br>待補 {{ pref.missing|length }} 項{% endif %}</td><td class="right">{{ '%.1f'|format(recipe_total_g(r)|float) }} g/人</td><td class="right">{{ ('%.1f'|format(r.serving_output_g|float) ~ ' g') if r.serving_output_g is not none else '-' }}</td>
+        {% set pref=recipe_settings(r) %}<td><a href="{{url_for('order_tool.recipe_detail',recipe_id=r.id)}}">{{r.name}}</a>{% if not r.ingredients %}<br>缺食材{% elif pref.missing %}<br>待補 {{pref.missing|length}} 項{% endif %}</td>
+        <td><div class="me-row" data-id="{{r.id}}" data-pref='{{pref|tojson}}'></div></td><td class="right">{{ '%.1f'|format(recipe_total_g(r)|float) }} g/人</td><td class="right">{{ ('%.1f'|format(r.serving_output_g|float) ~ ' g') if r.serving_output_g is not none else '-' }}</td>
         <td><span class="pill {{ 'ok' if r.active else 'off' }}">{{ 'AI 啟用' if r.active else 'AI 不使用' }}</span></td>
         <td><div class="actions"><a class="btn secondary" href="{{ url_for('order_tool.recipe_detail', recipe_id=r.id) }}">配方</a><a class="btn secondary" href="{{ url_for('order_tool.recipes', edit=r.id) }}">編輯</a><form method="post" action="{{ url_for('order_tool.recipe_toggle', recipe_id=r.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn {{ 'danger' if r.active else 'ok' }}">{{ '取消 AI 啟用' if r.active else '啟用給 AI 菜單' }}</button></form><form method="post" action="{{ url_for('order_tool.recipe_delete', recipe_id=r.id) }}" onsubmit="return confirm('確定永久刪除「{{ r.name|e }}」及其配方？如果曾加入菜單、AI 草稿或每日表，相關項目也會一併移除。');"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="confirm_delete" value="1"><button class="btn danger">刪除</button></form></div></td>
       </tr>{% endfor %}</tbody>
@@ -49,13 +51,15 @@
     const category = select.value;
     let visible = 0;
     rows.forEach((row) => {
-      const show = !category || row.dataset.category === category;
+      const state=document.querySelector('.me-filter').value;
+      const show = (!category || row.dataset.category === category) && (!state || JSON.parse(row.querySelector('.me-row').dataset.pref).state===state);
       row.style.display = show ? '' : 'none';
       if (show) visible += 1;
     });
     count.textContent = `目前顯示 ${visible} 道菜`;
   }
   select.addEventListener('change', applyFilter);
+  document.querySelector('.me-filter').addEventListener('change',applyFilter);
   applyFilter();
 })();
 </script>

@@ -205,3 +205,48 @@ def recipe_menu_settings(recipe_id):
 def month_excel():
     from services.month_export import download
     return download()
+
+
+@order_bp.post("/recipes/menu-batch")
+def recipe_menu_batch():
+    from sqlalchemy.orm import selectinload
+    from services.menu_traits import APPLY, OPTIONS, SHAPES, FIELDS
+    try:
+        changes=json.loads(request.form.get("changes",""))
+    except ValueError:
+        abort(400)
+    if not isinstance(changes,dict) or not 1<=len(changes)<=100 or not all(re.fullmatch("[0-9]{1,9}",x) for x in changes):
+        abort(400)
+    recipes=(KitchenRecipe.query.options(selectinload(KitchenRecipe.tags))
+             .filter(KitchenRecipe.id.in_([int(x) for x in changes])).order_by(KitchenRecipe.id).with_for_update().all())
+    if len(recipes)!=len(changes):
+        abort(409)
+    for recipe in recipes:
+        change=changes[str(recipe.id)]
+        if not isinstance(change,dict):
+            abort(400)
+        old={row.tag:row for row in recipe.tags}
+        if change.get("before")!=month_board.overrides(old) or change.get("original")!=recipe.category:
+            abort(409)
+        category=change.get("cat")
+        values=change.get("values")
+        if not isinstance(category,str) or category not in APPLY or not isinstance(values,dict):
+            abort(400)
+        desired=set()
+        for k,v in values.items():
+            if k not in APPLY[category].split() or not isinstance(v,str):
+                abort(400)
+            if v:
+                if v not in (SHAPES[category] if k=="shape" else OPTIONS[k]):
+                    abort(400)
+                desired.add(k+"_"+v)
+        if change.get("checked") is True:
+            desired.add("menu_checked")
+        for key,row in old.items():
+            if (key=="menu_checked" or any(key.startswith(k+"_") for k in FIELDS)) and key not in desired:
+                db.session.delete(row)
+        for tag in desired-old.keys():
+            db.session.add(month_board.T(recipe_id=recipe.id,tag=tag,source="manual"))
+        recipe.category=category
+    db.session.commit()
+    return {"saved":len(recipes)}

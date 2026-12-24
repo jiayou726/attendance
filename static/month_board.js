@@ -14,7 +14,7 @@ const week=d=>Math.floor((Date.parse(d)/86400000+3)/7);
 const dateLabel=d=>d.slice(5).replace("-","/")+" "+"日一二三四五六"[new Date(d).getUTCDay()];
 function info(x){
  const r=F[x];if(!r)return "";
- return (r.m==="?"?"肉類待核":r.m)+(r.f?" 炸物":"")+" "+r.l[1]
+ return (r.m==="?"?"肉類待核":r.m)+" "+(r.shape&&r.shape!=="一般"?r.shape:"")+" "+(r.cook||"")+" "+r.l[1]
 }
 function dot(x){return dots[F[x]?.l[0]||""]}
 async function send(method,payload,id){
@@ -200,6 +200,61 @@ async function exportBoard(){
   }catch(e){alert(e.message)}finally{btns.forEach(b=>b.disabled=false)}
  },"primary"))
 }
+function reminders(d,ds,flags){
+ const when=new Date(d),dow=when.getUTCDay(),day=when.getUTCDate(),nth=Math.ceil(day/7);
+ const last=day+7>new Date(Date.UTC(when.getUTCFullYear(),when.getUTCMonth()+1,0)).getUTCDate();
+ const notes=[],schools=board.schools.filter(x=>!s||x.id===s);
+ const rule=(key,yes,msg)=>{
+  if(yes&&schools.some(x=>x.name.includes(key)&&!(key==="新勢"&&msg==="水果"&&x.name.includes("幼兒園"))))notes.push((s?"":key+" ")+msg)
+ };
+ if(dow===1)notes.push("不烤不炸 · 少前置");
+ if(dow===3)notes.push("不排特餐");
+ rule("信義",dow===2,"水果");
+ rule("信義",dow===3,"甜湯 · 月選 3 次");
+ rule("信義",dow===4&&nth===2,"豆奶");
+ rule("中平",dow===1&&nth===2,"豆奶");
+ rule("中平",dow===3,"水果");
+ rule("中平",dow===5,"甜湯");
+ rule("中平",dow===5&&last,"蔬食日");
+ rule("新勢",dow===2,"水果");
+ rule("新勢",dow===3&&last,"豆奶");
+ rule("新勢",dow===5,"甜湯");
+ rule("新勢",dow===2&&last,"蔬食日");
+ rule("新明",dow===5,"水果");
+ rule("新明",dow===3,"蔬食日、甜湯");
+ rule("新明",dow===3&&last,"豆奶");
+ rule("平鎮高中",dow===1&&nth===3,"豆奶");
+ rule("明原",dow===3,"甜湯");
+ rule("中央大學",dow===3,"甜湯");
+ const items=day=>(s?picks(s,day):B.days[day].map((_,i)=>i)).map(i=>dish(day,i)).filter(Boolean);
+ const list=items(d);
+ if(dow===1&&list.some(x=>x.cook==="炸"||x.cook==="烤"))flags.push("有烤炸菜");
+ if(dow===1&&list.some(x=>x.prep))flags.push("可能需提前備料");
+ if(dow===3&&list.some(x=>x.shape==="特餐"))flags.push("含特餐");
+ if(!s&&B.days[d].includes(""))flags.push("候選有空格");
+ if(s&&list.length&&notes.some(x=>x.includes("甜湯")&&!x.includes("月選"))&&!list.some(x=>x.k==="甜"))flags.push("請核對甜湯");
+ const days=ds.filter(x=>week(x)===week(d));
+ if(d===days[Math.max(0,days.length-2)]){
+  const menus=days.map(items);
+  const mains=menus.flat().filter(x=>x.k==="主");
+  if(!s||mains.length){
+   if(!mains.some(x=>x.m==="魚"))notes.push("本週核對魚類");
+   if(!mains.some(x=>x.shape==="大塊肉"))notes.push("本週核對大塊肉");
+   const pair=menus.some(xs=>xs.some(x=>x.shape==="大塊肉"||/虱目魚排/.test(x.n))&&xs.some(x=>x.shape==="散塊肉"||x.shape==="特餐"));
+   notes.push(pair?"核對幸福餐份量":"本週核對幸福餐組合");
+   if(s){
+    const counts=[["油炸",x=>x.f],["全穀半成品",x=>x.semi==="全穀類"],["豆魚蛋肉半成品",x=>x.semi==="豆魚蛋肉類"]];
+    for(const [title,test] of counts){
+     const n=menus.flat().filter(test).length;
+     const monthN=ds.reduce((total,x)=>total+items(x).filter(test).length,0);
+     if(n||monthN)notes.push(title+" 週 "+n+"／月 "+monthN+" 道")
+    }
+   }
+  }
+ }
+ return notes
+}
+
 function draw(){
  const sheet=$("sheet"),pos=[sheet.scrollLeft,sheet.scrollTop],ds=on();
  for(const b of $("schools").children)b.setAttribute("aria-pressed",String(b.dataset.id===s));
@@ -211,13 +266,13 @@ function draw(){
     el("small","套用欄位 · "+format().map(i=>labels[i]).join("、")))
  }else $("tools").append(button("主食一套用白飯",rice))
  $("tools").append(button("匯出 Excel",exportBoard,"primary"))
- const head=el("tr");for(const n of ["日期",...labels])head.append(el("th",n));$("heads").replaceChildren(head);
+ const head=el("tr");for(const n of ["日期","今日提醒",...labels])head.append(el("th",n));$("heads").replaceChildren(head);
  const frag=document.createDocumentFragment();let prev=meats(board.prev[s]||[]),complete=0,warnings=0,lastWeek;
  for(const d of dates()){
   const tr=el("tr"),cell=el("td"),off=B.off.includes(d),a=picks(s,d);
   cell.append(el("b",dateLabel(d)),el("br"));tr.append(cell);
   if(!s)cell.append(button(off?"恢復供餐":"設停餐",()=>change(()=>{B.off=off?B.off.filter(x=>x!==d):[...B.off,d]}),"mini"));
-  if(off){const td=el("td","全校停餐 · 原選擇已保留");td.colSpan=18;tr.append(td);frag.append(tr);continue}
+  if(off){const td=el("td","全校停餐 · 原選擇已保留");td.colSpan=19;tr.append(td);frag.append(tr);continue}
   const flags=[];
   if(s){
    const mains=a.filter(i=>group(i)==="主"),current=meats(mains.map(i=>B.days[d][i]));
@@ -233,7 +288,9 @@ function draw(){
    lastWeek=week(d)
   }
   if(B.days[d].some((id,i)=>id&&!F[id]&&(!s||a.includes(i))))flags.push("菜色已停用");
-  if(flags.length){warnings++;cell.append(el("div","⚠ "+flags.join(" · "),"warn"))}
+  const remindersCell=el("td","","dailyNote");tr.append(remindersCell);
+  for(const msg of reminders(d,ds,flags))remindersCell.append(el("div",msg));
+  if(flags.length){warnings++;remindersCell.append(el("div","⚠ "+flags.join(" · "),"warn"))}
   B.days[d].forEach((x,i)=>{
    const td=el("td"),r=F[x],selected=s&&a.includes(i);
    const b=button((s?(selected?"☑ ":"☐ "):"")+dot(x)+(r?.n||(x?"已停用":"＋")),()=>s?toggle(d,i):swap(d,i),

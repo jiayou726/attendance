@@ -1,0 +1,22 @@
+<div class="me" data-endpoint="{{ url_for('order_tool.recipe_menu_batch') }}" data-token="{{csrf_token()}}">
+<script type="application/json" class="me-config">{{editor|tojson}}</script>
+<div class="me-bar">
+{% if recipe is not defined %}<select aria-label="篩選排菜資料" class="me-filter"><option value="">全部狀態</option><option>待補</option><option>自動判斷</option><option>已確認</option></select>{% endif %}
+<button type="button" class="btn me-save" disabled>儲存修改</button><span role="status"></span>
+</div>
+<small>「自動」依菜名和配方推估。待補時請核對食材、烹調方式及成本。手動選擇優先，按確認後再儲存。</small>
+{% if recipe is defined %}<div class="me-row" data-id="{{recipe.id}}" data-pref='{{prefs|tojson}}'></div>{% endif %}
+</div>
+<style>
+.me.pending .me-bar{position:fixed;z-index:50;bottom:10px;left:50%;transform:translateX(-50%);background:#fff;padding:10px;width:max-content;max-width:96vw;box-shadow:0 2px 15px #17372c33;border-radius:12px}
+.me-bar,.me-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.me-bar{margin:8px 0}.me-bar select,.me-row select{width:auto;max-width:100%;min-height:36px;font-size:14px;padding:5px 8px}
+.me-row label{display:grid;gap:4px;font-size:13px;color:#42545a}
+.me-row button,.me-row a{font-size:13px;white-space:nowrap}
+.me-row.edited{background:#fff6d8;padding:6px}
+.me-row .me-value{color:#185550;font-weight:600;font-size:14px}
+.me-row .me-open{padding:5px 9px;border:1px solid #96bbb5;background:#edf8f6;border-radius:7px;color:#145750;cursor:pointer}
+.me-row{min-width:260px;margin:5px 0}
+.me [role=status]{color:#983e14}
+</style>
+<script defer src="{{url_for('static',filename='menu_editor.js')}}?v=1"></script>

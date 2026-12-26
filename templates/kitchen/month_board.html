@@ -16,7 +16,7 @@
 <div class="mbbar"><input required id="boardName" placeholder="例如 1 月菜單" maxlength="80" aria-label="菜單名稱">
 <input type="month" required id="month" min="2000-01" max="2099-12" aria-label="供餐月份">
 <button class="primary">建立並自動排菜</button></div>
-<p>預排週一到週五，假日可在總表設為停餐。草稿不會變更採購。</p>
+<p>每日 14 欄，青菜依週一至五固定為產銷、有機、季節、有機、有機，假日可在總表設為停餐。草稿不會變更採購。</p>
 </form>
 <div id="work" hidden>
 <div class="mbbar"><strong id="current"></strong><span id="summary"></span>
@@ -30,4 +30,4 @@
 <dialog id="popup"><div class="mbbar"><strong id="caption"></strong><button id="closePop">關閉</button></div><div id="options"></div></dialog>
 </section>
 {% endblock %}
-{% block scripts %}<script src="{{url_for('static',filename='month_board.js')}}?v=4"></script>{% endblock %}
+{% block scripts %}<script src="{{url_for('static',filename='month_board.js')}}?v=5"></script>{% endblock %}

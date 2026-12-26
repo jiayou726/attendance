@@ -7,7 +7,7 @@ from flask import abort, request, send_file
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
-from services.month_board import Board, KitchenSchool, catalog, db
+from services.month_board import Board, KitchenSchool, catalog, db, layout, LEGACY, HEADINGS as NEW_HEADINGS
 
 HEADINGS = "主食一 主食二 主食三 便當／燴主菜 主菜一／國小 主菜二／國中 主菜三 主菜四 主菜五 蔬食日 副菜一 副菜二 副菜三 副菜四 副菜五 青菜 湯品 甜湯".split()
 SHADES = {"r":"FFCDC6","y":"FFE99A","g":"D4EFC6","u":"E4E9EC"}
@@ -26,7 +26,9 @@ def write(sheet, row, col, value, color, bold=False, white=False):
 def render(sheet, board, body, foods, school=None):
     master=school is None
     title="月總菜單" if master else school.name
-    headers=["日期","星期"]+(HEADINGS if master else [n for n,_ in GROUPS]+["狀態"])
+    old=layout(body)==LEGACY
+    groups=GROUPS if old else [("主食",[0,1]),("塊主菜",[2]),("一般主菜",[3,4]),("副主菜（散裝肉）",[5]),("副菜",range(6,10)),("青菜",[10]),("蔬食",[11]),("湯品",[12]),("甜湯",[13])]
+    headers=["日期","星期"]+((HEADINGS if old else NEW_HEADINGS) if master else [n for n,_ in groups]+["狀態"])
     end=get_column_letter(len(headers))
     sheet.sheet_view.showGridLines=False
     sheet.freeze_panes="C4"
@@ -63,7 +65,7 @@ def render(sheet, board, body, foods, school=None):
                 write(sheet,row,i+3,name(i),SHADES.get(code,bg))
         else:
             picks=body["picks"].get(str(school.id),{}).get(day,[])
-            for j,(_,indices) in enumerate(GROUPS,3):
+            for j,(_,indices) in enumerate(groups,3):
                 values=[name(i) for i in indices if i in picks]
                 write(sheet,row,j,"\n".join(values),bg)
                 sheet.row_dimensions[row].height=max(sheet.row_dimensions[row].height,22*len(values))

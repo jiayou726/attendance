@@ -54,7 +54,7 @@ def classify(cat,name,ingredients,tags):
         elif re.search("丁|肉片|肉絲|絞肉|肉塊|豬柳|雞柳|肉末|肉燥|肉條|三杯雞|糖醋肉",name):
             shape="散塊肉"
         else:
-            shape=""
+            shape="一般"
     if cat=="湯品" and ("sweet_soup" in tags or re.search("甜湯|紅豆湯|綠豆湯|西米露|芋圓|燒仙草",name)):
         shape="甜湯"
     cook="炸" if "fried" in tags or re.search("炸|香酥|鹹酥",name) else next((x for x in "烤蒸滷燉炒燒煮" if x in name),"")

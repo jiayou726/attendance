@@ -14,7 +14,36 @@ from models import KitchenRecipe as R, KitchenIngredient as I, KitchenRecipeIngr
 from ai_models import KitchenRecipeTag as T
 
 LIGHTS = json.loads(Path(__file__).with_name("month_lights.json").read_text(encoding="utf8"))
-SLOTS = "飯飯飯主主主主主主蔬副副副副副青湯甜"
+LEGACY = "飯飯飯主主主主主主蔬副副副副副青湯甜"
+SLOTS = "飯飯主主主主副副副副青蔬湯甜"
+HEADINGS = "主食一 主食二 塊主菜 一般主菜一 一般主菜二 副主菜（散裝肉） 副菜一 副菜二 副菜三 副菜四 青菜 蔬食 湯品 甜湯".split()
+MAIN = {2:"大塊肉",3:"一般",4:"一般",5:"散塊肉"}
+GREENS = ("產銷","有機","季節","有機","有機")
+
+
+def layout(body):
+    return LEGACY if len(next(iter(body["days"].values())))==len(LEGACY) else SLOTS
+
+
+def add_greens(foods):
+    # Leading zeros are reserved for display-only placeholders, never recipe IDs.
+    for i,(key,name) in enumerate((("產銷","產銷履歷蔬菜"),("有機","有機蔬菜"),("季節","季節蔬菜"))):
+        foods["000"+str(i)]=dict(n=name,k="青",l=["",""],m="",f=False,placeholder=True)
+
+
+def green_id(foods,day):
+    key=GREENS[day.weekday()]
+    return next((x for x,f in foods.items() if f["k"]=="青" and key in f["n"]),"")
+
+
+def allowed(index,item):
+    return item.get("k")==SLOTS[index] and (index not in MAIN or item.get("shape")==MAIN[index])
+
+
+def translate_format(indices):
+    mapping={0:0,1:1,2:1,3:2,4:3,5:4,6:3,7:4,8:5,9:11,10:6,11:7,12:8,13:9,14:9,15:10,16:12,17:13}
+    return list(dict.fromkeys(mapping[i] for i in indices))
+
 CATS = {"主食":"飯", "主菜":"主", "副菜":"副", "青菜":"青", "湯品":"湯"}
 
 class Board(db.Model):
@@ -105,10 +134,13 @@ def catalog():
         result[str(rid)] = dict(n=name,k=slot,l=light(cat,name,parts[rid],tags[rid]),
             m=(v["food"] if v["food"] in ("豬","雞","魚","牛","鴨","海鮮") else "?") if slot=="主" else "",
             f=v.get("cook")=="炸",prep=prep,**v)
+    add_greens(result)
     return result
 
 
 def generate(month, foods, history):
+    foods=foods.copy()
+    add_greens(foods)
     pools = defaultdict(list)
     for key,item in foods.items():
         pools[item["k"]].append(key)
@@ -128,30 +160,27 @@ def generate(month, foods, history):
             if j==0 and rice:
                 row.append(rice)
                 continue
+            if k=="青":
+                row.append(green_id(foods,day))
+                continue
             pool = pools[k]
-            want = "豬雞魚雞豬"[(day.weekday()+j-4)%5]
+            want = "豬雞魚雞豬"[(day.weekday()+j-3)%5]
             used=[foods[x] for x in row if x]
             side_types={item.get("food") for item in used if item["k"]=="副"}
             proteins={item.get("m") for item in used if item["k"]=="主"}
             red=sum(item["l"][0]=="r" for item in used)
             def score(x):
                 item = foods[x]
-                if k=="青":
-                    return int(("產銷" if day.weekday() in (0,2) else "有機") not in item["n"])
-                shape=item.get("shape")
-                # Prefer a compatible pair of choices, without assigning a school meal.
-                pair=(j==6 and shape!="大塊肉") or (j==7 and shape!="散塊肉")
                 return (int(day.weekday()==0 and item.get("prep",False)),
-                        int(pair and day.weekday() in (1,3)),
                         int(len(days)-last.get(x,-100)<5),
                         int(k=="主" and bool(set(item["m"]) & set(previous.get(j,"")))),
-                        int(k=="主" and j in (4,5) and item["m"]!=want),
-                        int(k=="主" and j in (4,5,8) and item["m"] in proteins),
+                        int(k=="主" and j in (3,4) and item["m"]!=want),
+                        int(k=="主" and j in (3,4,5) and item["m"] in proteins),
                         int(k=="副" and (not item.get("food") or item.get("food") in side_types)),
                         int(red>=2 and item["l"][0]=="r"),
                         int(item.get("f",False) or item.get("semi") in ("豆魚蛋肉類","全穀類")),
                         int(x in last),int(x in history))
-            pick = min((x for x in pool if x not in row
+            pick = min((x for x in pool if x not in row and allowed(j,foods[x])
                         and not (day.weekday()==0 and foods[x].get("cook") in ("炸","烤"))
                         and not (day.weekday()==2 and foods[x].get("shape")=="特餐")),
                        key=score,default="")
@@ -166,11 +195,12 @@ def generate(month, foods, history):
 def valid(body, old):
     if not isinstance(body,dict) or set(body)!=set(old):
         return False
+    width=len(layout(old))
     formats=body.get("formats",{})
     if not isinstance(formats,dict):
         return False
     for key,indices in formats.items():
-        if not key.isdecimal() or not isinstance(indices,list) or not all(type(i)==int and 0<=i<len(SLOTS) for i in indices) or len(indices)!=len(set(indices)):
+        if not key.isdecimal() or not isinstance(indices,list) or not all(type(i)==int and 0<=i<width for i in indices) or len(indices)!=len(set(indices)):
             return False
     days,picks,off,colors,double = (body[k] for k in ("days","picks","off","colors","double"))
     if not all(isinstance(x,dict) for x in (days,picks,colors)) or not isinstance(off,list) or not isinstance(double,list):
@@ -182,7 +212,7 @@ def valid(body, old):
     if not all(k.isdecimal() and v in ("g","y","r") for k,v in colors.items()):
         return False
     for row in days.values():
-        if not isinstance(row,list) or len(row)!=len(SLOTS) or not all(isinstance(x,str) and (not x or x.isdecimal()) for x in row):
+        if not isinstance(row,list) or len(row)!=width or not all(isinstance(x,str) and (not x or x.isdecimal()) for x in row):
             return False
         if len(set(row)-{""})!=sum(bool(x) for x in row):
             return False
@@ -190,7 +220,7 @@ def valid(body, old):
         if not school.isdecimal() or not isinstance(choices,dict):
             return False
         for d,indexes in choices.items():
-            if d not in days or not isinstance(indexes,list) or not all(type(i)==int and 0<=i<len(SLOTS) and days[d][i] for i in indexes):
+            if d not in days or not isinstance(indexes,list) or not all(type(i)==int and 0<=i<width and days[d][i] for i in indexes):
                 return False
             if len(set(indexes))!=len(indexes):
                 return False
@@ -227,10 +257,13 @@ def api():
             old.setdefault("formats",{})
         if not valid(new,old):
             abort(400)
+        version=layout(old)
+        if version==SLOTS and any(row[10]!=old["days"][d][10] for d,row in new["days"].items()):
+            abort(400)
         changed=[(i,x) for d,row in new["days"].items() for i,x in enumerate(row) if x and x!=old["days"][d][i]]
         if changed:
             foods=catalog()
-            if any(foods.get(x,{}).get("k")!=SLOTS[i] for i,x in changed):
+            if any((foods.get(x,{}).get("k")!=LEGACY[i] if version==LEGACY else not allowed(i,foods.get(x,{}))) for i,x in changed):
                 abort(400)
         rev=data.get("revision")
         if type(rev)!=int or Board.query.filter_by(id=board.id,revision=rev).update(
@@ -257,9 +290,19 @@ def api():
     if not board:
         history={x for b in prior for row in b["days"].values() for x in row}
         body=generate(month,foods,history)
+        source_id=request.form.get("source",type=int)
+        if source_id:
+            source=db.session.get(Board,source_id)
+            if not source or source.month!=month:
+                abort(400)
+            source_body=json.loads(source.body)
+            body["off"]=list(source_body["off"])
+            prior.insert(0,source_body)
         for prior_board in prior:
             for school,fmt in prior_board.get("formats",{}).items():
-                body["formats"].setdefault(school,fmt)
+                body["formats"].setdefault(school,translate_format(fmt) if layout(prior_board)==LEGACY else fmt)
+        if source_id:
+            prior.pop(0)
         board=Board(name=name,month=month,body=json.dumps(body))
         db.session.add(board)
         try:
@@ -272,9 +315,11 @@ def api():
         for s,choices in b["picks"].items():
             for d in sorted(choices,reverse=True):
                 if d not in b["off"] and choices[d]:
-                    prev.setdefault(s,[b["days"][d][j] for j in choices[d] if SLOTS[j]=="主"])
+                    prev.setdefault(s,[b["days"][d][j] for j in choices[d] if layout(b)[j]=="主"])
                     break
-    response=jsonify(id=board.id,name=board.name,month=board.month,revision=board.revision,
-                     body=json.loads(board.body),foods=foods,schools=schools,prev=prev)
+    loaded=json.loads(board.body)
+    response=jsonify(slots=layout(loaded),labels=HEADINGS if layout(loaded)==SLOTS else None,
+                     mainShapes=MAIN,id=board.id,name=board.name,month=board.month,revision=board.revision,
+                     body=loaded,foods=foods,schools=schools,prev=prev)
     db.session.commit()
     return response

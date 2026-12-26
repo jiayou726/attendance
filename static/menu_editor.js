@@ -12,6 +12,11 @@ function sync(){
 for(const row of document.querySelectorAll(".me-row")){
  const p=JSON.parse(row.dataset.pref),id=row.dataset.id,detail=base.contains(row);
  let cat=p.cat||"其他",values={...p.saved},checked=p.state==="已確認";
+ function display(k,v){
+  if(k==="cost")return colors[v];
+  if(k==="shape"&&cat==="主菜")return ({"一般":"一般主菜","大塊肉":"塊主菜","散塊肉":"副主菜（散裝肉）"})[v]||v;
+  return v
+ }
  function track(){
   changes[id]={before:p.saved,original:p.cat,cat,values,checked};
   row.classList.add("edited");sync()
@@ -20,7 +25,7 @@ for(const row of document.querySelectorAll(".me-row")){
   delete changes[id];cat=p.cat||"其他";values={...p.saved};checked=p.state==="已確認";row.classList.remove("edited");sync();detail?edit():preview()
  }
  function preview(){
-  const t=[cat,...Object.entries(p.values).map(([k,v])=>k==="cost"?colors[v]:v||"待補")];
+  const t=[cat,...Object.entries(p.values).map(([k,v])=>display(k,v)||"待補")];
   row.replaceChildren(el("span",t.join(" · "),"me-value"),el("small",p.state+(p.source?" · "+p.source:"")),btn("修改",edit));
   if(!checked)row.append(btn("確認",()=>{checked=true;track();edit()}))
  }
@@ -38,9 +43,9 @@ for(const row of document.querySelectorAll(".me-row")){
    checked=false;track();edit()
   });
   for(const k of cfg.apply[cat].split(" ")){
-   const auto=cat===p.cat?(k==="cost"?colors[p.auto[k]]:p.auto[k]):"儲存後更新";
+   const auto=cat===p.cat?display(k,p.auto[k]):"儲存後更新";
    const options=k==="shape"?cfg.shapes[cat]:cfg.options[k];
-   field(cfg.fields[k],[["","自動 · "+(auto||"待補")],...options.map(v=>[v,k==="cost"?colors[v]:v])],values[k]||"",v=>{
+   field(cfg.fields[k],[["","自動 · "+(auto||"待補")],...options.map(v=>[v,display(k,v)])],values[k]||"",v=>{
     if(v)values[k]=v;else delete values[k];checked=false;track();confirmBtn.textContent="確認"
    })
   }

@@ -251,7 +251,7 @@ def api():
         ident = request.form.get("id", type=int)
         revision = request.form.get("revision", type=int)
         if not ident or not revision or data.get("confirm_delete") != "1":
-            abort(400)
+            return jsonify(error="未確認刪除，菜單已保留。"), 400
         removed = Board.query.filter_by(id=ident, revision=revision, month=data.get("month"),
                                         name=data.get("name")).delete(synchronize_session=False)
         if removed != 1:

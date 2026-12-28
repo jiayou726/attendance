@@ -185,6 +185,7 @@ async function exportBoard(){
  if(dirty)await save();
  if(busy||dirty)return;
  const o=pop("匯出 Excel");
+ o.append(el("p","各校採振聲版型。份數依配方估算，缺資料請補填。送出前請核對烹調方式、三章一Q及肉品來源，並手動加粗過敏原。","warn"));
  const modes=[["master","月總表（含成本底色）"],["all","總表＋全部學校（分工作表）"]];
  if(s)modes.unshift([s,board.schools.find(a=>a.id===s).name+" · 僅本校"]);
  for(const [scope,name] of modes)o.append(button(name,async()=>{

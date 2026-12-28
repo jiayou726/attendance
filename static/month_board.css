@@ -28,6 +28,8 @@ body:has(#mb) .wrap{max-width:none;width:100%;padding:12px}
 #mb th:first-child{z-index:3}
 #mb td button.dish{display:block;width:100%;min-height:74px;font-size:14px;line-height:1.35;padding:5px;border:2px solid transparent;background:#f6f8fa;color:#142f30}
 #mb td small{display:block;font-size:11px}
+#mb .dish.p{background:#e6d3ff}
+#mb .dish.w{background:#fff}
 #mb .dish.g{background:#d6efcf}
 #mb .dish.y{background:#fff0a8}
 #mb .dish.r{background:#ffd2cc}

@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from services.month_board import Board, KitchenSchool, catalog, db, layout, LEGACY, HEADINGS as NEW_HEADINGS
 
 HEADINGS = "主食一 主食二 主食三 便當／燴主菜 主菜一／國小 主菜二／國中 主菜三 主菜四 主菜五 蔬食日 副菜一 副菜二 副菜三 副菜四 副菜五 青菜 湯品 甜湯".split()
-SHADES = {"r":"FFCDC6","y":"FFE99A","g":"D4EFC6","u":"E4E9EC"}
+SHADES = {"p":"E6D3FF","w":"FFFFFF","r":"FFCDC6","y":"FFE99A","g":"D4EFC6","u":"E4E9EC"}
 GROUPS = [("主食",range(3)),("主菜",range(3,10)),("副菜",range(10,15)),("青菜",[15]),("湯品",[16]),("甜湯",[17])]
 
 
@@ -44,7 +44,7 @@ def render(sheet, board, body, foods, school=None):
     sheet.merge_cells("A1:"+end+"1")
     write(sheet,1,1,f"{board.month}    {board.name}    ｜    {title}","143F39",True,True)
     sheet.merge_cells("A2:"+end+"2")
-    note="成本參考　綠：低　黃：中　紅：高　灰：待確認　｜　含配方指定、估算及樣板推估" if master else "依學校實際勾選匯出，空白欄位表示未選該類菜色。"
+    note="成本參考　白 ≥5 稍低　綠 ≥10 低　黃 ≥15 中　紅 ≥20 高　紫 ≥25 超高　灰：待確認　｜　含配方指定、估算及樣板推估" if master else "依學校實際勾選匯出，空白欄位表示未選該類菜色。"
     write(sheet,2,1,note,"E6F2EC")
     for i,h in enumerate((32,24,30),1):
         sheet.row_dimensions[i].height=h

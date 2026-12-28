@@ -1,3 +1,4 @@
+import json
 import re
 from app import create_app
 
@@ -27,7 +28,6 @@ def test_month_board_creation_with_kitchen_csrf(tmp_path):
     assert client.put(api, json=payload, headers=headers).status_code == 200
     assert client.put(api, json=payload, headers=headers).status_code == 409
 
-    import json
     second = client.post(api, data={**form, "month":"2027-02"}, headers=headers).json
     html = client.get(url).get_data(as_text=True)
     assert '<select id="boards"' not in html
@@ -41,3 +41,7 @@ def test_month_board_creation_with_kitchen_csrf(tmp_path):
     assert client.post(api, data=delete, headers=headers).json == {"deleted":r.json["id"]}
     assert client.get(api, query_string={"id":r.json["id"]}).status_code == 404
     assert client.get(api, query_string={"id":second["id"]}).status_code == 200
+    assert client.post(api, data=delete, headers=headers).status_code == 409
+    after = client.get(url).get_data(as_text=True)
+    remaining = json.loads(re.search(r'id="boardData">(.+?)</script>', after)[1])
+    assert remaining == [records[0]]

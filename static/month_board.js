@@ -193,28 +193,6 @@ function fill(){
  const skipped=empty.filter(d=>!ok.includes(d));
  alert("已填入 "+ok.length+" 天。"+(skipped.length?"以下日期缺少指定菜色，已略過："+skipped.map(dateLabel).join("、"):""))
 }
-function rice(){
- const id=["白飯","白米飯","香Q白飯"].map(n=>Object.keys(F).find(k=>F[k].k==="飯"&&F[k].n.trim()===n)).find(Boolean);
- if(!id){alert("請先在菜色配方啟用白飯或白米飯");return}
- const ds=on().filter(d=>B.days[d][0]!==id);
- if(!ds.length){alert("主食一已是白飯");return}
- if(!confirm("將 "+ds.length+" 個供餐日的主食一改成白飯。白飯已在其他欄時會對調。各校已勾選的餐點會保留原菜名，未選用的主食可能被移除。確定套用？"))return;
- let skipped=0;
- change(()=>{
-  for(const d of ds){
-   const row=B.days[d],old=row[0],selected=Object.values(B.picks).some(a=>a[d]?.includes(0));
-   let j=row.indexOf(id);
-   if(j<0&&selected)j=(legacy?[1,2]:[1]).find(i=>!Object.values(B.picks).some(a=>a[d]?.includes(i)))??-1;
-   if(j<0&&selected){skipped++;continue}
-   row[0]=id;
-   if(j>0){
-    row[j]=old;
-    for(const a of Object.values(B.picks))if(a[d])a[d]=a[d].map(i=>i===0?j:i===j?0:i)
-   }
-  }
- });
- if(skipped)alert(skipped+" 天的主食都已被選用，已略過。")
-}
 async function exportBoard(){
  if(busy){alert("正在儲存，請稍候再匯出");return}
  if(dirty)await save();
@@ -300,11 +278,7 @@ function draw(){
  if(s){
   $("tools").append(button("選擇格式",editFormat),button("填入空白日",fill,"primary"),button("複製整月",()=>copy(ds,"整月")),
     el("small","套用欄位 · "+format().map(i=>labels[i]).join("、")))
- }else $("tools").append(button("主食一套用白飯",rice))
- if(legacy)$("tools").append(button("舊稿 · 另建 14 欄",()=>{
-  const name=prompt("另建同月份的總菜單，會重新排菜並轉換各校欄位格式。保留停餐日，原稿與原有勾選不變，新稿需重新勾選。",board.name.slice(0,70)+"（14欄）");
-  if(name?.trim()&&name.trim()!==board.name&&name.trim().length<=80)open(null,{name:name.trim(),month:board.month,source:board.id})
- },"primary"))
+ }
  $("tools").append(button("匯出 Excel",exportBoard,"primary"))
  const head=el("tr");for(const n of ["日期","今日提醒",...labels])head.append(el("th",n));$("heads").replaceChildren(head);
  const frag=document.createDocumentFragment();let prev=meats(board.prev[s]||[]),complete=0,warnings=0,lastWeek;

@@ -47,8 +47,9 @@ def test_formats_rice_recipe_and_excel(tmp_path):
     book=load_workbook(BytesIO(c.get(url).data))
     assert len(book.sheetnames)==2
     assert book.worksheets[0]["H4"].fill.fgColor.rgb.endswith("FFCDC6")
-    assert book.worksheets[1]["C4"].value==book.worksheets[0]["D4"].value
-    assert book.worksheets[1]["D4"].value is None
+    assert book.worksheets[1]["C3"].value==book.worksheets[0]["D4"].value
+    assert book.worksheets[1]["D3"].value is None
+    assert book.worksheets[1]["C4"].value is None  # No ingredients in this fixture
     single=load_workbook(BytesIO(c.get(url+"&scope="+sid).data))
     assert len(single.sheetnames)==1
     assert c.get(url.replace("revision=2","revision=1")).status_code==409

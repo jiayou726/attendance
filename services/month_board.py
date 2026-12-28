@@ -229,7 +229,9 @@ def valid(body, old):
 
 def page():
     token = session.setdefault("month_token",secrets.token_urlsafe(24))
-    boards = db.session.query(Board.id,Board.name,Board.month).order_by(Board.id.desc()).limit(120).all()
+    boards = [dict(id=b.id, name=b.name, month=b.month, revision=b.revision)
+              for b in db.session.query(Board.id, Board.name, Board.month, Board.revision)
+              .order_by(Board.month.desc(), Board.id.desc())]
     return render_template("kitchen/month_board.html",boards=boards,token=token,
                            today=datetime.now(timezone(timedelta(hours=8))).date().isoformat())
 
@@ -245,6 +247,18 @@ def api():
         data=request.form.to_dict() if request.method=="POST" else request.get_json()
         if not isinstance(data,dict):
             abort(400)
+    if request.method == "POST" and data.get("action") == "delete":
+        ident = request.form.get("id", type=int)
+        revision = request.form.get("revision", type=int)
+        if not ident or not revision or data.get("confirm_delete") != "1":
+            abort(400)
+        removed = Board.query.filter_by(id=ident, revision=revision, month=data.get("month"),
+                                        name=data.get("name")).delete(synchronize_session=False)
+        if removed != 1:
+            db.session.rollback()
+            abort(409)
+        db.session.commit()
+        return jsonify(deleted=ident)
     if request.method=="PUT":
         if type(data.get("id"))!=int:
             abort(400)

@@ -26,3 +26,18 @@ def test_month_board_creation_with_kitchen_csrf(tmp_path):
     payload = {key:r.json[key] for key in ("id","body","revision")}
     assert client.put(api, json=payload, headers=headers).status_code == 200
     assert client.put(api, json=payload, headers=headers).status_code == 409
+
+    import json
+    second = client.post(api, data={**form, "month":"2027-02"}, headers=headers).json
+    html = client.get(url).get_data(as_text=True)
+    assert '<select id="boards"' not in html
+    records = json.loads(re.search(r'id="boardData">(.+?)</script>', html)[1])
+    assert [item["id"] for item in records] == [second["id"], r.json["id"]]
+    delete = dict(records[1], action="delete", confirm_delete="1", _csrf_token=csrf)
+    assert client.post(api, data=delete).status_code == 403
+    assert client.post(api, data={**delete, "confirm_delete":"0"}, headers=headers).status_code == 400
+    assert client.post(api, data={**delete, "revision":1}, headers=headers).status_code == 409
+    assert client.post(api, data={**delete, "month":"2027-02"}, headers=headers).status_code == 409
+    assert client.post(api, data=delete, headers=headers).json == {"deleted":r.json["id"]}
+    assert client.get(api, query_string={"id":r.json["id"]}).status_code == 404
+    assert client.get(api, query_string={"id":second["id"]}).status_code == 200

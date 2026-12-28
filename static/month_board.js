@@ -25,6 +25,7 @@ async function send(method,payload,id){
  let r;
  try{r=await fetch(api+(id?"?id="+encodeURIComponent(id):""),{method,headers,body})}
  catch{throw Error("網路連線中斷，請保留此頁並重試。")}
+ if(r.status===409&&payload?.action==="delete")throw Error("菜單已變更或已刪除，請重新整理後核對。");
  if(r.status===409)throw Error("另一個視窗已更新，請保留畫面並另開核對，避免覆蓋。");
  if(r.status===401||(r.redirected&&new URL(r.url).pathname.endsWith("/login")))throw Error("請另開視窗登入團膳後再試。");
  if(r.status===403||r.redirected)throw Error(method==="POST"?"建檔驗證未通過，請重新整理再建立。":"驗證未通過，請保留未儲存的畫面。");
@@ -58,23 +59,57 @@ function infer(){
 }
 $("month").value=(today[0]+Number(today[1]===12))+"-"+String(today[1]%12+1).padStart(2,"0");
 $("boardName").oninput=infer;
+const records=new Map(JSON.parse($("boardData").textContent).map(b=>[b.id,b]));
+function renderList(){
+ const rows=[...records.values()].sort((a,b)=>b.month.localeCompare(a.month)||b.id-a.id);
+ $("boardCount").textContent=rows.length+" 份";
+ $("noBoards").hidden=!!rows.length;
+ $("boards").replaceChildren(...rows.map(b=>{
+  const row=el("div","","record"),title=el("strong",b.name);
+  const enter=button("開啟",()=>open(b.id),"primary");
+  const remove=button("刪除",()=>deleteBoard(b,row),"remove");
+  for(const control of [enter,remove])control.setAttribute("aria-label",control.textContent+" "+b.month+" "+b.name);
+  row.append(el("span",b.month.replace("-"," 年 ")+" 月","period"),title,enter,remove);
+  return row
+ }))
+}
+renderList();
+async function deleteBoard(b,row){
+ if(loading||busy||dirty||$("library").hidden)return;
+ if(!confirm("確定永久刪除 "+b.month+"「"+b.name+"」？\n這份總菜單及各校選菜紀錄都會刪除，無法復原。"))return;
+ loading=true;row.inert=true;
+ try{
+  const result=await send("POST",{...b,action:"delete",confirm_delete:"1"});
+  if(result.deleted!==b.id)throw Error("無法確認刪除結果，請重新整理核對。");
+  records.delete(b.id);renderList();$("notice").textContent="";
+ }catch(e){alert(e.message)}
+ finally{loading=false;row.inert=false}
+}
+$("backToList").onclick=async()=>{
+ if(loading||busy){$("notice").textContent="請等儲存或讀取完成再返回";return}
+ if(dirty)await save();
+ if(dirty||busy||loading)return;
+ records.get(board.id).revision=board.revision;
+ $("work").hidden=true;$("backToList").hidden=true;$("library").hidden=false;
+ $("notice").textContent="";$("boardName").value="";renderList()
+};
 async function open(id,data){
- if(dirty||busy||loading){$("boards").value=board?.id||"";save();$("notice").textContent="請等儲存完成後再切換月份";return}
- if(!id&&!data){$("work").hidden=true;$("make").hidden=false;return}
- loading=true;$("notice").textContent=data?"正在排菜…":"讀取中…";$("boards").disabled=true;$("make").querySelector("button").disabled=true;
+ if(dirty||busy||loading){save();return}
+ loading=true;$("notice").textContent=data?"正在排菜…":"讀取中…";$("library").inert=true;
  try{
   board=await send(data?"POST":"GET",data,id);slots=board.slots;legacy=slots.length===18;labels=board.labels||oldLabels;B=board.body;B.formats??={};F=board.foods;s="";undo=[];
-  if(!Array.from($("boards").options).some(o=>o.value==board.id))$("boards").add(new Option(board.month+" · "+board.name,board.id),1);
-  $("boards").value=board.id;$("work").hidden=false;$("make").hidden=true;$("notice").textContent="";
+  records.set(board.id,{id:board.id,name:board.name,month:board.month,revision:board.revision});
+  $("work").hidden=false;$("library").hidden=true;$("backToList").hidden=false;$("notice").textContent="";
+  $("backToList").scrollIntoView({block:"nearest"});
   $("schools").replaceChildren(...[{id:"",name:"總菜單"},...board.schools].map(a=>{
     const b=button(a.name,()=>{s=a.id;draw()});b.dataset.id=a.id;return b
   }));
   draw();$("sheet").scrollTo(0,0)
- }catch(e){$("notice").textContent=e.message;$("boards").value=board?.id||""}
- finally{loading=false;$("boards").disabled=false;$("make").querySelector("button").disabled=false}
+ }catch(e){$("notice").textContent=e.message}
+ finally{loading=false;$("library").inert=false}
 }
 $("make").onsubmit=e=>{e.preventDefault();const name=$("boardName").value.trim();if(name)open(null,{name,month:$("month").value})};
-$("boards").onchange=e=>open(e.target.value);
+
 function pop(t){
  $("caption").textContent=t;$("options").replaceChildren();$("popup").showModal();return $("options")
 }
@@ -259,7 +294,7 @@ function reminders(d,ds,flags){
 function draw(){
  const sheet=$("sheet"),pos=[sheet.scrollLeft,sheet.scrollTop],ds=on();
  for(const b of $("schools").children)b.setAttribute("aria-pressed",String(b.dataset.id===s));
- $("current").textContent=s?"選菜中 · "+board.schools.find(a=>a.id===s).name:"總菜單 · 點菜名換菜";
+ $("current").textContent=board.month+" · "+board.name+" ｜ "+(s?"選菜中 · "+board.schools.find(a=>a.id===s).name:"總菜單 · 點菜名換菜");
  $("undo").disabled=!undo.length;
  $("tools").replaceChildren();
  if(s){

@@ -8,7 +8,7 @@ body:has(#mb) .wrap{max-width:none;width:100%;padding:12px}
 #mb button:hover{border-color:#12816e}
 #mb button:disabled{opacity:.5}
 #mb .primary,#mb button[aria-pressed=true]{color:white;background:#096958}
-#mb #make{display:block;padding:clamp(18px,5vw,58px);background:linear-gradient(110deg,#e4f4ed,#f7faf6);border-radius:20px;margin:22px auto;max-width:940px}
+#mb #make{display:block;padding:clamp(20px,3vw,40px);background:linear-gradient(110deg,#e4f4ed,#f7faf6);border-radius:20px;margin:22px auto;max-width:none}
 #mb h2{font-size:clamp(23px,4vw,34px);margin:12px 0}
 #mb #boardName{flex:1;min-width:180px}
 #mb .legend,#mb small,#mb p{color:#526d67;font-size:13px}
@@ -43,10 +43,26 @@ body:has(#mb) .wrap{max-width:none;width:100%;padding:12px}
 #mb #options input[type=search]{width:100%;margin:10px 0}
 #mb #results{overflow:auto;max-height:40vh}
 #mb #results button{display:block;width:98%;text-align:left}
-@media(max-width:650px){#mb #sheet{max-height:53dvh}#mb .legend{font-size:11px}#mb .mbbar{gap:4px}#mb button{padding:6px 8px}#mb tr>:first-child{width:94px;min-width:94px}#mb #boards{max-width:68vw}}
+@media(max-width:650px){#mb #sheet{max-height:53dvh}#mb .legend{font-size:11px}#mb .mbbar{gap:4px}#mb button{padding:6px 8px}#mb tr>:first-child{width:94px;min-width:94px}}
 #mb .fmtTitle{margin-top:10px;font-weight:700}
 #mb #options label:has(input:checked){background:#def2ed;border-radius:6px}
 #mb #options label{padding:4px}
 #mb #tools small{flex:1 1 260px}
 #mb td.dailyNote{font-size:12px;text-align:left;padding:5px 8px;color:#285757;background:#f5faf8}
 #mb .dailyNote div+div{margin-top:3px}
+#mb #library{max-width:1200px;margin:0 auto;font-size:18px}
+#mb #library :is(input,button){min-height:48px;padding:10px 18px}
+#mb #library :is(p,small){font-size:16px}
+#mb #saved h2{display:flex;align-items:center;gap:14px;font-size:25px;margin:32px 0 16px}
+#mb #boardCount{font-size:16px;border-radius:24px;background:#dceee8;color:#155749;padding:4px 13px}
+#mb .record{display:grid;grid-template-columns:145px minmax(0,1fr) auto auto;align-items:center;gap:16px;background:white;border:1px solid #dae6e2;border-radius:14px;padding:18px 22px;margin-bottom:12px}
+#mb .record strong{font-size:21px;overflow-wrap:anywhere}
+#mb .period{color:#31685e;font-weight:600}
+#mb .remove{color:#a52524;border-color:#efc5be}
+#mb .remove:hover{background:#fff2ef;border-color:#a52524}
+#mb #notice:not(:empty){position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:12px 20px;border-radius:10px;background:#fff5e4;z-index:10}
+@media(max-width:700px){
+ #mb .record{grid-template-columns:1fr 1fr;gap:10px;padding:16px}
+ #mb .record :is(strong,.period){grid-column:1/-1}
+ #mb #make .mbbar>*{flex:1 1 100%;min-width:0;width:100%;box-sizing:border-box}
+}

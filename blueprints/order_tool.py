@@ -849,6 +849,13 @@ def recipe_toggle(recipe_id: int):
     row = db.session.get(KitchenRecipe, recipe_id)
     if not row:
         abort(404)
+    if request.accept_mimetypes.best == "application/json":
+        if request.form.get("active") not in ("0", "1"):
+            abort(400)
+        row.active = request.form["active"] == "1"
+        active = row.active
+        db.session.commit()
+        return {"active": active}
     row.active = not row.active
     message = "已啟用給 AI 菜單。" if row.active else "已取消 AI 啟用；人工菜單仍可使用。"
     return _commit(message, "order_tool.recipes")
@@ -863,6 +870,8 @@ def recipe_delete(recipe_id: int):
         flash("未完成刪除確認，菜色已保留。", "error")
         return redirect(url_for("order_tool.recipes"))
     if row.active:
+        if request.accept_mimetypes.best == "application/json":
+            return {"error": "請先取消 AI 啟用再刪除。"}, 409
         flash(f"「{row.name}」仍為 AI 啟用，請先取消 AI 啟用再刪除。", "error")
         return redirect(url_for("order_tool.recipes"))
 
@@ -876,6 +885,8 @@ def recipe_delete(recipe_id: int):
         )
     db.session.delete(row)
     db.session.commit()
+    if request.accept_mimetypes.best == "application/json":
+        return {"deleted": recipe_id, "removed": removed_references}
     reference_message = f"，並移除 {removed_references} 筆菜單／歷史引用" if removed_references else ""
     flash(f"已永久刪除 AI 不使用的菜色「{name}」及其配方{reference_message}。", "success")
     return redirect(url_for("order_tool.recipes"))

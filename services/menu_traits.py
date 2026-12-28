@@ -7,7 +7,7 @@ OPTIONS = {
     "food":"豬 雞 魚 牛 海鮮 鴨 蛋 豆製品 白菜類 瓜果 根莖 海帶 蔬菜 米 麵 水果 豆奶 其他".split(),
     "cook":"炒 炸 烤 蒸 滷 燒 燉 煮 涼拌 其他".split(),
     "semi":"非半成品 全穀類 豆魚蛋肉類".split(),
-    "cost":["g","y","r"],
+    "cost":["w","g","y","r","p"],
 }
 SHAPES = {"主食":["一般","特餐"],"主菜":["大塊肉","散塊肉","一般"],"湯品":["一般","甜湯"]}
 APPLY = {"主菜":"food shape cook semi cost","副菜":"food cook semi cost",

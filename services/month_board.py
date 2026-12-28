@@ -69,14 +69,14 @@ def protein(name, tags, parts):
 def light(cat, name, rows, tags=()):
     if cat not in ("主菜","副菜"):
         return ["",""]
-    for c in "ryg":
+    for c in "prygw":
         if "cost_"+c in tags:
             return [c,"配方指定"]
     if rows and all(p and p>0 and u and u>0 and q and q>0 and base
                     and status in ("manual","estimated") for _,p,u,q,base,status in rows):
         amount = sum(p*q/u for _,p,u,q,_,_ in rows).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        low, high = (15,20) if cat=="主菜" else (4,5)
-        return ["r" if amount>=high else "y" if amount>=low else "g", f"估算 {amount}元/份"]
+        bands = ((25,"p"),(20,"r"),(15,"y"),(10,"g"),(5,"w"))
+        return [next((code for floor,code in bands if amount>=floor), "b"), f"估算 {amount}元/份"]
     color = LIGHTS.get(cat+name)
     if color:
         return [color,"樣板參考"]
@@ -97,7 +97,7 @@ def recipe_settings(recipe):
     rows=[(i.name,i.unit_price,i.grams_per_purchase_unit,x.grams_per_person,i.base_unit,x.quantity_status)
           for x in recipe.ingredients for i in [x.ingredient] if i]
     code,source=light(recipe.category,recipe.name,rows,tags)
-    label={"r":"🔴 高","y":"🟡 中","g":"🟢 低","u":"⚪ 待確認","":""}[code]
+    label={"p":"🟣 超高","w":"⚪ 稍低","b":"未滿 5 元","r":"🔴 高","y":"🟡 中","g":"🟢 低","u":"❔ 待確認","":""}[code]
     missing=[n for n,p,u,q,base,status in rows if not p or p<=0 or not u or u<=0 or not q or q<=0 or status=="pending"]
     auto,values,prep=infer(recipe.category,recipe.name,rows,tags)
     saved=overrides(tags)
@@ -168,7 +168,7 @@ def generate(month, foods, history):
             used=[foods[x] for x in row if x]
             side_types={item.get("food") for item in used if item["k"]=="副"}
             proteins={item.get("m") for item in used if item["k"]=="主"}
-            red=sum(item["l"][0]=="r" for item in used)
+            red=sum(item["l"][0] in ("r","p") for item in used)
             def score(x):
                 item = foods[x]
                 return (int(day.weekday()==0 and item.get("prep",False)),
@@ -177,7 +177,7 @@ def generate(month, foods, history):
                         int(k=="主" and j in (3,4) and item["m"]!=want),
                         int(k=="主" and j in (3,4,5) and item["m"] in proteins),
                         int(k=="副" and (not item.get("food") or item.get("food") in side_types)),
-                        int(red>=2 and item["l"][0]=="r"),
+                        int(red>=2 and item["l"][0] in ("r","p")),
                         int(item.get("f",False) or item.get("semi") in ("豆魚蛋肉類","全穀類")),
                         int(x in last),int(x in history))
             pick = min((x for x in pool if x not in row and allowed(j,foods[x])
@@ -209,7 +209,7 @@ def valid(body, old):
         return False
     if not all(isinstance(s,str) and s.isdecimal() for s in double):
         return False
-    if not all(k.isdecimal() and v in ("g","y","r") for k,v in colors.items()):
+    if not all(k.isdecimal() and v in ("w","g","y","r","p") for k,v in colors.items()):
         return False
     for row in days.values():
         if not isinstance(row,list) or len(row)!=width or not all(isinstance(x,str) and (not x or x.isdecimal()) for x in row):

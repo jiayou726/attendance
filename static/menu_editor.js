@@ -2,7 +2,7 @@
 const base=document.querySelector(".me");
 if(!base)return;
 const cfg=JSON.parse(base.querySelector(".me-config").textContent),changes={},save=base.querySelector(".me-save"),status=base.querySelector("[role=status]");
-const colors={g:"🟢 低",y:"🟡 中",r:"🔴 高",u:"⚪ 待確認"};
+const colors={p:"🟣 超高",w:"⚪ 稍低",b:"未滿 5 元",g:"🟢 低",y:"🟡 中",r:"🔴 高",u:"❔ 待確認"};
 function el(tag,text,cls=""){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function btn(text,click){const b=el("button",text,"me-open");b.type="button";b.onclick=click;return b}
 function sync(){
@@ -53,6 +53,40 @@ for(const row of document.querySelectorAll(".me-row")){
   row.append(confirmBtn,btn("取消",reset))
  }
  detail?edit():preview()
+}
+for(const tr of document.querySelectorAll(".recipe-row")){
+ const toggle=tr.querySelector("form[data-active]"),remove=tr.querySelector("form[data-delete]");
+ if(!toggle||!remove)continue;
+ const id=tr.querySelector(".me-row").dataset.id;
+ for(const form of [toggle,remove])form.addEventListener("submit",async event=>{
+  if(event.defaultPrevented)return;
+  event.preventDefault();
+  if(tr.inert)return;
+  const deleting=form===remove,active=toggle.dataset.active==="1";
+  if(deleting&&active)return alert("請先取消 AI 啟用再刪除。");
+  const data=new FormData(form);
+  if(!deleting)data.set("active",active?"0":"1");
+  tr.inert=true;
+  try{
+   const response=await fetch(form.action,{method:"POST",body:data,headers:{Accept:"application/json"},redirect:"error"});
+   const result=await response.json();
+   if(!response.ok)return alert(result.error||"操作失敗，請重新核對菜色。");
+   if(deleting){
+    if(String(result.deleted)!==id)throw Error();
+    delete changes[id];tr.remove();sync();
+    document.getElementById("recipe-category-filter").dispatchEvent(new Event("change"));
+   }else{
+    if(typeof result.active!=="boolean")throw Error();
+    toggle.dataset.active=result.active?"1":"0";
+    const pill=tr.querySelector(".pill"),button=toggle.querySelector("button");
+    pill.textContent=result.active?"AI 啟用":"AI 不使用";
+    pill.className="pill "+(result.active?"ok":"off");
+    button.textContent=result.active?"取消 AI 啟用":"啟用給 AI 菜單";
+    button.className="btn "+(result.active?"danger":"ok");
+   }
+  }catch{alert("無法確認操作結果，請核對登入狀態及菜色資料。")}
+  finally{tr.inert=false}
+ })
 }
 window.addEventListener("beforeunload",e=>{if(Object.keys(changes).length){e.preventDefault();e.returnValue=""}});
 save.onclick=async()=>{

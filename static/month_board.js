@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id), root=$("mb"), api=root.dataset.api;
 let slots,labels,legacy;
 const oldLabels="主食一 主食二 主食三 便當／燴主菜 主菜一・國小 主菜二・國中 主菜三 主菜四 主菜五 蔬食 副菜一 副菜二 副菜三 副菜四 副菜五 青菜 湯品 甜湯".split(" ");
-const dots={g:"🟢",r:"🔴",y:"🟡",u:"⚪","":""};
+const dots={p:"🟣",w:"⚪",b:"",g:"🟢",r:"🔴",y:"🟡",u:"❔","":""};
 const el=(tag,t="",cls="")=>{const e=document.createElement(tag);e.textContent=t;e.className=cls;return e};
 function button(t,fn,cls=""){const b=el("button",t,cls);b.type="button";b.onclick=fn;return b}
 let board,B,F,s="",dirty=false,busy=false,timer,undo=[],loading=false;
@@ -285,7 +285,7 @@ function draw(){
    if(mains.some(i=>dish(d,i)?.m==="?"))flags.push("肉類待核");
    if(a.length)complete++;
    if(a.filter(i=>dish(d,i)?.f).length>1)flags.push("多道炸物");
-   if(a.filter(i=>(dish(d,i)?.l[0])==="r").length>1)flags.push("多道紅燈");
+   if(a.filter(i=>["r","p"].includes(dish(d,i)?.l[0])).length>1)flags.push("多道高或超高成本");
    if(a.length)prev=current;
    cell.append(button("複製日",()=>copy([d],dateLabel(d)),"mini"));
    if(lastWeek!==week(d))cell.append(button("複製週",()=>copy(ds.filter(x=>week(x)===week(d)),"本週"),"mini"));

@@ -407,10 +407,10 @@ def test_summary_recipe_category_search_picker_and_delete(app, authed_client):
     recipe_page = authed_client.get(
         f"/admin/order-tool/recipes/{ids['recipe']}"
     ).get_data(as_text=True)
-    assert "菜色分類" in recipe_page
-    assert "選擇後自動儲存" in recipe_page
-    assert 'onchange="this.form.requestSubmit()"' in recipe_page
-    assert "儲存分類" not in recipe_page
+    assert 'class="me-row"' in recipe_page
+    assert '/recipes/menu-batch' in recipe_page
+    assert 'menu_editor.js' in recipe_page
+    assert '儲存修改' in recipe_page
     assert "輸入食材名稱搜尋" in recipe_page
     assert "data-ingredient-search" in recipe_page
     assert "ingredient-search-data" in recipe_page
@@ -2639,12 +2639,9 @@ def test_usage_sheet_is_the_step_before_purchasing(app, authed_client):
         assert phrase in steps
 
     tags = authed_client.get("/admin/order-tool/recipe-tags")
-    assert tags.status_code == 200
-    tags_body = tags.get_data(as_text=True)
-    assert "菜色標記" in tags_body
-    assert "回 AI 菜單" in tags_body
-    assert "建議" in tags_body
-    assert "ai_menu_index" not in tags_body
+    assert tags.status_code == 302
+    assert tags.location.endswith("/order-tool/recipes")
+    assert 'class="me-config"' in authed_client.get(tags.location).get_data(as_text=True)
 
 
 def test_daily_kitchen_unedited_counts_follow_menu_after_note_autosave(app, authed_client):

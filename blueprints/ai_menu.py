@@ -188,13 +188,13 @@ def recipe_menu_settings(recipe_id):
     allowed={"pork","chicken","fish","beef","fried","sweet_soup","egg","tofu","curry","dark_vegetable"}
     wanted=set(request.form.getlist("traits")) & allowed
     cost=request.form.get("cost","")
-    if cost not in ("","g","y","r"):
+    if cost not in ("","w","g","y","r","p"):
         abort(400)
     if cost and recipe.category in ("主菜","副菜"):
         wanted.add("cost_"+cost)
     existing={t.tag:t for t in recipe.tags}
     for tag,row in existing.items():
-        if (tag in allowed or tag in ("cost_r","cost_y","cost_g")) and tag not in wanted:
+        if (tag in allowed or tag in ("cost_r","cost_y","cost_g","cost_p","cost_w")) and tag not in wanted:
             db.session.delete(row)
     for tag in wanted-existing.keys():
         db.session.add(month_board.T(recipe_id=recipe.id,tag=tag,source="manual"))

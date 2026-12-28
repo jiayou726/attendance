@@ -1,15 +1,14 @@
-import json
-from datetime import date
+import re
 from decimal import Decimal
 from io import BytesIO
 
 import pytest
 from openpyxl import load_workbook
 
-from ai_models import KitchenMealProfile, KitchenMenuDraft, KitchenMenuDraftItem
+from services.month_board import light
 from app import create_app
 from extensions import db
-from models import KitchenIngredient, KitchenRecipe, KitchenRecipeIngredient
+from models import KitchenRecipe
 
 
 @pytest.fixture()
@@ -35,108 +34,65 @@ def client(app):
     return app.test_client()
 
 
-def _seed_draft(app):
-    with app.app_context():
-        ingredient = KitchenIngredient(
-            name="白米", base_unit="g", purchase_unit="kg",
-            grams_per_purchase_unit=Decimal("1000"), unit_price=Decimal("0"),
-            order_increment=Decimal("0.001"), active=True, kcal_per_100g=Decimal("354"),
-        )
-        first = KitchenRecipe(name="白米主菜", category="主菜", active=True)
-        second = KitchenRecipe(name="糙米主菜", category="主菜", active=True)
-        profile = KitchenMealProfile(code="test", name="測試", kcal_min=600, kcal_max=800, active=True)
-        db.session.add_all([ingredient, first, second, profile]); db.session.flush()
-        for recipe in (first, second):
-            db.session.add(KitchenRecipeIngredient(
-                recipe_id=recipe.id, ingredient_id=ingredient.id,
-                grams_per_person=Decimal("50"), quantity_status="manual",
-            ))
-        draft = KitchenMenuDraft(
-            name="測試公版菜單", profile_id=profile.id,
-            start_date=date(2026, 6, 1), end_date=date(2026, 6, 1),
-            include_weekends=False, meal_type="午餐",
-            structure_json=json.dumps({"主菜": 1}),
-            rules_json=json.dumps({
-                "recipe_repeat_days": 0, "main_repeat_days": 0,
-                "fish_per_week_min": 0, "fried_per_week_max": 1,
-                "sweet_soup_per_week_max": 1,
-                "exclude_incomplete_nutrition": True,
-            }), status="draft",
-        )
-        db.session.add(draft); db.session.flush()
-        db.session.add(KitchenMenuDraftItem(
-            draft_id=draft.id, service_date=date(2026, 6, 1),
-            category="主菜", slot_index=1, sort_order=11, recipe_id=first.id,
-        ))
-        db.session.commit()
-        return draft.id, first.id
+ROOT = "/admin/order-tool"
 
 
-def test_ai_menu_uses_searchable_swap_and_only_daily_lock(app, client):
-    draft_id, recipe_id = _seed_draft(app)
-
-    result_page = client.get(f"/admin/order-tool/ai-menu/drafts/{draft_id}").get_data(as_text=True)
-    assert f"/admin/order-tool/recipes/{recipe_id}" in result_page
-    assert "/lock-day" in result_page
-    assert "/lock-item" not in result_page
-
-    swap_page = client.get(
-        f"/admin/order-tool/ai-menu/drafts/{draft_id}/swap?date=2026-06-01&category=主菜&slot=1"
-    ).get_data(as_text=True)
-    assert 'class="dish-search-input"' in swap_page
-    assert 'data-search-mode="select"' in swap_page
-    assert 'id="recipe-search-data"' in swap_page
-    assert 'id="ingredient-search-data"' in swap_page
-    assert "新增並換成這道" in swap_page
-    assert "/swap/new" in swap_page
-    assert "target=\"_blank\"" not in swap_page
-    assert '"id": 2' in swap_page
-    assert "ai-swap-table" not in swap_page
-
-
-def test_swap_page_can_create_recipe_with_bom_and_replace_slot(app, client):
-    draft_id, _recipe_id = _seed_draft(app)
-    with app.app_context():
-        ingredient_id = KitchenIngredient.query.filter_by(name="白米").one().id
-
-    response = client.post(
-        f"/admin/order-tool/ai-menu/drafts/{draft_id}/swap/new",
-        data={
-            "date": "2026-06-01",
-            "category": "主菜",
-            "slot": "1",
-            "name": "新建豆腐主菜",
-            "ingredient_id": [str(ingredient_id), "", "", ""],
-            "grams_per_person": ["60", "", "", ""],
-        },
-        follow_redirects=False,
-    )
-
-    assert response.status_code == 302
-    with app.app_context():
-        recipe = KitchenRecipe.query.filter_by(name="新建豆腐主菜").one()
-        assert recipe.active is False
-        assert recipe.ingredients[0].grams_per_person == Decimal("60")
-        item = KitchenMenuDraftItem.query.filter_by(draft_id=draft_id).one()
-        assert item.recipe_id == recipe.id
-
-
-def test_public_excel_matches_simple_two_row_menu_format(app, client):
-    draft_id, _recipe_id = _seed_draft(app)
-    response = client.get(f"/admin/order-tool/ai-menu/drafts/{draft_id}/public.xlsx")
-
+def create_board(client):
+    url = ROOT + "/ai-menu"
+    html = client.get(url).get_data(as_text=True)
+    token = re.search(r'data-token="([^"]+)"', html)[1]
+    headers = {"X-Board": token}
+    response = client.post(url + "/month", headers=headers,
+                           data={"month": "2027-01", "name": "測試菜單"})
     assert response.status_code == 200
-    workbook = load_workbook(BytesIO(response.data), data_only=False)
-    assert workbook.sheetnames == ["公版菜單"]
-    sheet = workbook["公版菜單"]
-    assert [sheet.cell(2, col).value for col in range(1, 17)] == [
-        "日期", "星期", "主食", "主菜", "副菜", None, "蔬菜", "湯品",
-        "全穀雜糧類(份)", "豆魚蛋肉類(份)", "蔬菜類(份)",
-        "油脂與堅果種子類(份)", "水果類", "乳品類", "熱量(大卡)", "三章1Q",
-    ]
-    assert sheet["D3"].value == "白米主菜"
-    assert sheet["D4"].value == "白米"
-    assert "50" not in sheet["D4"].value
-    assert sheet["P3"].value == "✓"
-    assert "狀態" not in [cell.value for cell in sheet[2]]
-    assert "規則分數" not in [cell.value for cell in sheet[2]]
+    return response.json, headers
+
+
+def test_recipe_inline_actions(app, client):
+    with app.app_context():
+        recipe = KitchenRecipe(name="測試主菜", category="主菜", active=True)
+        db.session.add(recipe)
+        db.session.commit()
+        url = f"{ROOT}/recipes/{recipe.id}"
+    headers = {"Accept": "application/json"}
+    data = {"confirm_delete": "1"}
+    assert client.post(url + "/delete", data=data, headers=headers).status_code == 409
+    for active in (False, False, True, False):
+        result = client.post(url + "/toggle", data={"active": str(int(active))}, headers=headers)
+        assert result.json == {"active": active}
+    assert client.post(url + "/delete", data=data, headers=headers).json["deleted"] == int(url.split("/")[-1])
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.parametrize("category", ["主菜", "副菜"])
+def test_cost_thresholds(category):
+    for price, expected in zip(["4.99","5","10","15","20","25"], "bwgyrp"):
+        rows = [("肉", Decimal(price), Decimal(100), Decimal(100), "g", "manual")]
+        assert light(category, "測試菜", rows)[0] == expected
+        assert light(category, "測試菜", rows, {"cost_w"})[0] == "w"
+    assert light(category, "測試菜", [])[0] == "u"
+
+
+def test_month_swap_and_export(app, client):
+    board, headers = create_board(client)
+    with app.app_context():
+        recipe = KitchenRecipe(name="新副菜", category="副菜", active=True)
+        db.session.add(recipe)
+        db.session.commit()
+        rid = recipe.id
+    client.post(f"{ROOT}/recipes/{rid}/menu-settings", data={"cost":"p"})
+    payload = {k: board[k] for k in ("id", "body", "revision")}
+    day = min(payload["body"]["days"])
+    row = payload["body"]["days"][day]
+    assert len(row) == 14
+    row[6] = str(rid)
+    api = ROOT + "/ai-menu/month"
+    saved = client.put(api, json=payload, headers=headers)
+    assert saved.status_code == 200
+    params = {"id":board["id"], "revision":saved.json["revision"], "scope":"master"}
+    response = client.get(api + ".xlsx", query_string=params)
+    assert response.status_code == 200
+    sheet = load_workbook(BytesIO(response.data)).active
+    assert sheet.max_column == 16
+    assert sheet["I4"].value == "新副菜"
+    assert sheet["I4"].fill.fgColor.rgb.endswith("E6D3FF")
